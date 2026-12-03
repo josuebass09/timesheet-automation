@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Timesheet for FreshBooks · Arquitectura</title>
+  <title>Timesheet for FreshBooks · Cómo funciona</title>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -40,49 +40,47 @@
     }
     h1 {
       font-family: var(--font-serif);
-      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-size: clamp(1.75rem, 2.4vw + 1rem, 2.5rem);
       font-weight: 400;
       letter-spacing: -0.02em;
       line-height: 1.15;
-      margin-bottom: 1.5rem;
     }
+    .lede { color: var(--color-muted); margin: 0.5rem 0 1.5rem; max-width: 60ch; line-height: 1.5; }
     .scroll { overflow-x: auto; }
-    svg { width: 100%; min-width: 900px; display: block; }
-    svg .name { font-family: var(--font-sans); font-size: 12px; font-weight: 600; fill: var(--color-ink); }
-    svg .sub { font-family: var(--font-mono); font-size: 9px; fill: var(--color-muted); }
-    svg .tag { font-family: var(--font-mono); font-size: 7px; letter-spacing: 0.08em; }
-    svg .zone { font-family: var(--font-mono); font-size: 7px; letter-spacing: 0.14em; fill: rgba(45,49,66,0.55); }
-    svg .label { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.06em; fill: var(--color-soft); }
-    svg .step { font-family: var(--font-mono); font-size: 8px; font-weight: 600; fill: var(--color-ink); }
-    svg .legend-title { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.14em; fill: var(--color-muted); }
-    svg .legend { font-family: var(--font-mono); font-size: 8px; fill: var(--color-muted); }
-    .notes {
-      display: grid;
-      grid-template-columns: 1.3fr 1fr;
-      gap: 1rem;
-      margin-top: 1.75rem;
-    }
+    svg { width: 100%; min-width: 860px; display: block; }
+    svg .name { font-family: var(--font-sans); font-size: 16px; font-weight: 600; fill: var(--color-ink); }
+    svg .sub { font-family: var(--font-sans); font-size: 12px; fill: var(--color-muted); }
+    svg .num { font-family: var(--font-sans); font-size: 12px; font-weight: 600; fill: #ffffff; }
+    svg .where { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.12em; fill: var(--color-link); }
+    svg .label { font-family: var(--font-sans); font-size: 12px; fill: var(--color-soft); }
+    svg .callout { font-family: var(--font-serif); font-size: 16px; font-style: italic; }
+    svg .legend { font-family: var(--font-sans); font-size: 12px; fill: var(--color-muted); }
+    .notes { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1rem; margin-top: 1.75rem; align-items: start; }
     .card {
       background: #ffffff;
       border: 1px solid rgba(45,49,66,0.12);
       border-radius: 6px;
       padding: 1.25rem;
-      font-size: 0.875rem;
+      font-size: 0.9rem;
       line-height: 1.55;
     }
-    .card h2 {
+    .card h2, summary {
       font-family: var(--font-mono);
       font-size: 0.66rem;
       font-weight: 500;
       letter-spacing: 0.18em;
       text-transform: uppercase;
       color: var(--color-muted);
-      margin-bottom: 0.75rem;
     }
-    .card ol { padding-left: 1.25rem; }
-    .card li + li { margin-top: 0.35rem; }
-    .card p + p { margin-top: 0.75rem; }
-    .card code { font-family: var(--font-mono); font-size: 0.8em; }
+    .card h2 { margin-bottom: 0.75rem; }
+    .card ul { padding-left: 1.1rem; }
+    .card li + li { margin-top: 0.4rem; }
+    summary { cursor: pointer; }
+    details[open] summary { margin-bottom: 0.75rem; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    th, td { text-align: left; vertical-align: top; padding: 0.45rem 0; border-top: 1px solid rgba(45,49,66,0.08); }
+    th { font-weight: 600; padding-right: 1rem; white-space: nowrap; }
+    code { font-family: var(--font-mono); font-size: 0.8em; }
     .accent { color: var(--color-accent); font-weight: 600; }
     footer {
       margin-top: 1.5rem;
@@ -92,182 +90,132 @@
       font-size: 0.66rem;
       color: var(--color-soft);
     }
-    @media (max-width: 720px) { .notes { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { .notes { grid-template-columns: 1fr; } th { white-space: normal; } }
   </style>
 </head>
 <body>
   <div class="frame">
-    <p class="eyebrow">Arquitectura · Timesheet for FreshBooks</p>
-    <h1>Cómo se conecta todo</h1>
+    <p class="eyebrow">Timesheet for FreshBooks</p>
+    <h1>Cómo funciona, paso a paso</h1>
+    <p class="lede">Cada día laboral el plugin prepara tu registro de horas a partir de lo que hiciste en Claude Code. Tú solo revisas y confirmas.</p>
 
     <div class="scroll">
-    <svg viewBox="0 0 1280 672" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="timesheet-architecture-title timesheet-architecture-desc">
-      <title id="timesheet-architecture-title">Arquitectura de Timesheet for FreshBooks</title>
-      <desc id="timesheet-architecture-desc">El programador del sistema arranca cada día el flujo, que lee las sesiones de Claude Code, pide la nota a Claude, la muestra en una ventana de confirmación y solo tras Publish crea las entradas en FreshBooks; los comandos del plugin usan el mismo flujo a través del servidor MCP.</desc>
+    <svg viewBox="0 0 1120 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="timesheet-architecture-title timesheet-architecture-desc">
+      <title id="timesheet-architecture-title">Cómo funciona Timesheet for FreshBooks</title>
+      <desc id="timesheet-architecture-desc">Cinco pasos: a las 17:30 el plugin se activa, lee tus sesiones de Claude Code, Claude redacta la nota, tú la revisas y solo si presionas Publish se registra en FreshBooks; también puedes usar los comandos del plugin cuando quieras, y la configuración y tu llave de acceso se guardan en tu computadora.</desc>
       <defs>
         <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
         <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0d9488"/></marker>
         <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
       </defs>
       <rect width="100%" height="100%" fill="#f5f5f5"/>
-      <rect x="176" y="80" width="752" height="144" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
-      <rect x="188" y="74" width="116" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="246" y="83" class="zone" text-anchor="middle">CLAUDE CODE + PLUGIN</text>
-      <rect x="176" y="272" width="752" height="320" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
-      <rect x="188" y="266" width="86" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="231" y="275" class="zone" text-anchor="middle">TU COMPUTADORA</text>
-      <rect x="976" y="80" width="280" height="512" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
-      <rect x="988" y="74" width="146" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="1061" y="83" class="zone" text-anchor="middle">SERVICIOS EXTERNOS · HTTPS</text>
-      <!-- connectors (behind nodes) -->
-      <path d="M 88,280 V 160 Q 88,152 96,152 H 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 88,360 V 480 Q 88,488 96,488 H 208" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 408,152 H 456" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 524,192 V 304" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 804,192 V 240 Q 804,248 796,248 H 596 Q 588,248 588,256 V 304" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 408,344 H 456" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 656,328 H 936 Q 944,328 944,320 V 160 Q 944,152 952,152 H 1000" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-      <path d="M 656,360 H 952 Q 960,360 960,368 V 480 Q 960,488 968,488 H 1000" fill="none" stroke="#0d9488" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
-      <path d="M 456,368 H 440 Q 432,368 432,376 V 480 Q 432,488 424,488 H 408" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 556,384 V 448" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <path d="M 804,448 V 424 Q 804,416 796,416 H 612 Q 604,416 604,408 V 384" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <!-- arrow labels -->
-      <rect x="444" y="240" width="72" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="480" y="249" class="label" text-anchor="middle">MISMO FLUJO</text>
-      <rect x="664" y="228" width="64" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="696" y="237" class="label" text-anchor="middle">LEE EL DÍA</text>
-      <rect x="756" y="308" width="48" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="780" y="317" class="label" text-anchor="middle">RESUMEN</text>
-      <rect x="780" y="340" width="76" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="818" y="349" class="label" text-anchor="middle">TRAS PUBLISH</text>
-      <rect x="484" y="408" width="64" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="516" y="417" class="label" text-anchor="middle">BORRADORES</text>
-      <rect x="668" y="396" width="72" height="12" rx="2" fill="#f5f5f5"/>
-      <text x="704" y="405" class="label" text-anchor="middle">TOKEN OAUTH</text>
-      <!-- nodes -->
-      <rect x="32" y="280" width="112" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="32" y="280" width="112" height="80" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
-      <rect x="40" y="286" width="47" height="12" rx="2" fill="none" stroke="#7a8399" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="63.5" y="295" class="tag" fill="#7a8399" text-anchor="middle">USUARIO</text>
-      <text x="88" y="324" class="name" text-anchor="middle">Tú</text>
-      <text x="88" y="340" class="sub" text-anchor="middle">en Claude Code</text>
-      <rect x="208" y="112" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="208" y="112" width="200" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="216" y="118" width="42" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="237" y="127" class="tag" fill="#2d3142" text-anchor="middle">SKILLS</text>
-      <text x="308" y="156" class="name" text-anchor="middle">Comandos del plugin</text>
-      <text x="308" y="172" class="sub" text-anchor="middle">/freshbooks-timesheet:*</text>
-      <rect x="456" y="112" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="456" y="112" width="200" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="464" y="118" width="27" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="477.5" y="127" class="tag" fill="#2d3142" text-anchor="middle">MCP</text>
-      <text x="556" y="156" class="name" text-anchor="middle">Servidor MCP</text>
-      <text x="556" y="172" class="sub" text-anchor="middle">mcp/server.py · stdio</text>
-      <rect x="704" y="112" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="704" y="112" width="200" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-      <rect x="712" y="118" width="37" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="730.5" y="127" class="tag" fill="#4f5d75" text-anchor="middle">DATOS</text>
-      <text x="804" y="156" class="name" text-anchor="middle">Sesiones del día</text>
-      <text x="804" y="172" class="sub" text-anchor="middle">~/.claude/projects/*.jsonl</text>
-      <rect x="208" y="304" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="208" y="304" width="200" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="216" y="310" width="47" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="239.5" y="319" class="tag" fill="#2d3142" text-anchor="middle">SISTEMA</text>
-      <text x="308" y="342" class="name" text-anchor="middle">Programador diario</text>
-      <text x="308" y="358" class="sub" text-anchor="middle">lunes a viernes · 17:30</text>
-      <text x="308" y="371" class="sub" text-anchor="middle">launchd · systemd · schtasks</text>
-      <rect x="456" y="304" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="456" y="304" width="200" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <rect x="464" y="310" width="42" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="485" y="319" class="tag" fill="#2d3142" text-anchor="middle">NÚCLEO</text>
-      <text x="556" y="342" class="name" text-anchor="middle">Flujo diario</text>
-      <text x="556" y="358" class="sub" text-anchor="middle">timesheet.py · digest.py</text>
-      <text x="556" y="371" class="sub" text-anchor="middle">freshbooks.py</text>
-      <rect x="208" y="448" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="208" y="448" width="200" height="80" rx="6" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1.2"/>
-      <rect x="216" y="454" width="47" height="12" rx="2" fill="none" stroke="#0d9488" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="239.5" y="463" class="tag" fill="#0d9488" text-anchor="middle">CONTROL</text>
-      <text x="308" y="486" class="name" text-anchor="middle">Ventana de confirmación</text>
-      <text x="308" y="502" class="sub" text-anchor="middle">Publish · Later · Skip</text>
-      <text x="308" y="515" class="sub" text-anchor="middle">osascript · zenity · WinForms</text>
-      <rect x="456" y="448" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="456" y="448" width="200" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-      <rect x="464" y="454" width="37" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="482.5" y="463" class="tag" fill="#4f5d75" text-anchor="middle">DATOS</text>
-      <text x="556" y="486" class="name" text-anchor="middle">Configuración local</text>
-      <text x="556" y="502" class="sub" text-anchor="middle">config.env · style.md</text>
-      <text x="556" y="515" class="sub" text-anchor="middle">borradores pendientes</text>
-      <rect x="704" y="448" width="200" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="704" y="448" width="200" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-      <rect x="712" y="454" width="37" height="12" rx="2" fill="none" stroke="#4f5d75" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="730.5" y="463" class="tag" fill="#4f5d75" text-anchor="middle">DATOS</text>
-      <text x="804" y="492" class="name" text-anchor="middle">Tokens de FreshBooks</text>
-      <text x="804" y="508" class="sub" text-anchor="middle">Keychain · archivo · DPAPI</text>
-      <rect x="1000" y="112" width="240" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="1000" y="112" width="240" height="80" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-      <rect x="1008" y="118" width="47" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.30)" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="1031.5" y="127" class="tag" fill="rgba(45,49,66,0.30)" text-anchor="middle">EXTERNO</text>
-      <text x="1120" y="150" class="name" text-anchor="middle">Claude</text>
-      <text x="1120" y="166" class="sub" text-anchor="middle">claude -p · API de Anthropic</text>
-      <text x="1120" y="179" class="sub" text-anchor="middle">convierte el resumen en nota</text>
-      <rect x="1000" y="448" width="240" height="80" rx="6" fill="#f5f5f5"/>
-      <rect x="1000" y="448" width="240" height="80" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-      <rect x="1008" y="454" width="47" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.30)" stroke-opacity="0.45" stroke-width="0.8"/>
-      <text x="1031.5" y="463" class="tag" fill="rgba(45,49,66,0.30)" text-anchor="middle">EXTERNO</text>
-      <text x="1120" y="486" class="name" text-anchor="middle">FreshBooks API</text>
-      <text x="1120" y="502" class="sub" text-anchor="middle">OAuth2 · time_entries</text>
-      <text x="1120" y="515" class="sub" text-anchor="middle">crea Standup + General</text>
-      <!-- steps of the daily run -->
-      <circle cx="432" cy="344" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="432" y="347" class="step" text-anchor="middle">1</text>
-      <circle cx="804" cy="212" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="804" y="215" class="step" text-anchor="middle">2</text>
-      <circle cx="944" cy="240" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="944" y="243" class="step" text-anchor="middle">3</text>
-      <circle cx="432" cy="428" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="432" y="431" class="step" text-anchor="middle">4</text>
-      <circle cx="88" cy="424" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="88" y="427" class="step" text-anchor="middle">5</text>
-      <circle cx="960" cy="424" r="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="960" y="427" class="step" text-anchor="middle">6</text>
-      <line x1="32" y1="616" x2="1248" y2="616" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
-      <text x="32" y="648" class="legend-title">LEYENDA</text>
-      <rect x="112" y="636" width="20" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="140" y="646" class="legend">Componente</text>
-      <rect x="256" y="636" width="20" height="12" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-      <text x="284" y="646" class="legend">Datos locales</text>
-      <rect x="400" y="636" width="20" height="12" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-      <text x="428" y="646" class="legend">Servicio externo</text>
-      <rect x="544" y="636" width="20" height="12" rx="2" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1"/>
-      <text x="572" y="646" class="legend">Punto de control</text>
-      <path d="M 688,642 H 708" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-      <text x="716" y="646" class="legend">Llamada local</text>
-      <path d="M 832,642 H 852" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-      <text x="860" y="646" class="legend">HTTPS</text>
-      <path d="M 976,642 H 996" stroke="#0d9488" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
-      <text x="1004" y="646" class="legend">Solo con Publish</text>
-      <circle cx="1128" cy="642" r="7" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-      <text x="1128" y="645" class="step" text-anchor="middle">1</text>
-      <text x="1148" y="646" class="legend">Paso del recorrido</text>
+      <!-- connectors (behind cards) -->
+      <path d="M 204,176 H 244" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 428,176 H 468" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <path d="M 652,176 H 692" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+      <path d="M 876,176 H 916" fill="none" stroke="#0d9488" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+      <path d="M 336,320 V 232" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M 768,232 V 320" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+      <path d="M 1032,320 V 232" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+      <text x="348" y="280" class="label">mismo camino</text>
+      <text x="780" y="280" class="label">si eliges Later</text>
+      <text x="1044" y="280" class="label">tu llave</text>
+      <!-- callouts -->
+      <text x="560" y="64" class="callout" fill="#2d3142" text-anchor="middle">solo sale un resumen, sin secretos</text>
+      <path d="M 560,72 Q 560,96 560,116" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+      <circle cx="560" cy="116" r="2" fill="#2d3142"/>
+      <text x="896" y="92" class="callout" fill="#0d9488" text-anchor="middle">se publica solo si presionas Publish</text>
+      <path d="M 896,100 Q 896,140 896,168" fill="none" stroke="rgba(13,148,136,0.55)" stroke-width="1" stroke-dasharray="4,3"/>
+      <circle cx="896" cy="168" r="2" fill="#0d9488"/>
+      <!-- steps -->
+      <rect x="20" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
+      <rect x="20" y="120" width="184" height="112" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
+      <circle cx="48" cy="148" r="12" fill="#2d3142"/>
+      <text x="48" y="152" class="num" text-anchor="middle">1</text>
+      <g transform="translate(164,136)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></g>
+      <text x="36" y="192" class="name">Se activa solo</text>
+      <text x="36" y="212" class="sub">lunes a viernes, 17:30</text>
+      <rect x="244" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
+      <rect x="244" y="120" width="184" height="112" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
+      <circle cx="272" cy="148" r="12" fill="#2d3142"/>
+      <text x="272" y="152" class="num" text-anchor="middle">2</text>
+      <g transform="translate(388,136)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M9 13h6"/><path d="M9 17h4"/></g>
+      <text x="260" y="192" class="name">Lee tu día</text>
+      <text x="260" y="212" class="sub">sesiones de Claude Code</text>
+      <rect x="468" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
+      <rect x="468" y="120" width="184" height="112" rx="8" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="5,4"/>
+      <circle cx="496" cy="148" r="12" fill="#2d3142"/>
+      <text x="496" y="152" class="num" text-anchor="middle">3</text>
+      <text x="516" y="151" class="where">EN INTERNET</text>
+      <g transform="translate(612,136)" fill="none" stroke="#2e5aa8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 6.6l6.6 2.4l-6.6 2.4l-2.4 6.6l-2.4 -6.6l-6.6 -2.4l6.6 -2.4z"/></g>
+      <text x="484" y="192" class="name">Claude redacta</text>
+      <text x="484" y="212" class="sub">la nota del día</text>
+      <rect x="692" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
+      <rect x="692" y="120" width="184" height="112" rx="8" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1.4"/>
+      <circle cx="720" cy="148" r="12" fill="#0d9488"/>
+      <text x="720" y="152" class="num" text-anchor="middle">4</text>
+      <g transform="translate(836,136)" fill="none" stroke="#0d9488" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/></g>
+      <text x="708" y="192" class="name">Tú revisas</text>
+      <text x="708" y="212" class="sub">editas y decides</text>
+      <rect x="916" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
+      <rect x="916" y="120" width="184" height="112" rx="8" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="5,4"/>
+      <circle cx="944" cy="148" r="12" fill="#2d3142"/>
+      <text x="944" y="152" class="num" text-anchor="middle">5</text>
+      <text x="964" y="151" class="where">EN INTERNET</text>
+      <g transform="translate(1060,136)" fill="none" stroke="#2e5aa8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878"/></g>
+      <text x="932" y="192" class="name">FreshBooks</text>
+      <text x="932" y="212" class="sub">Standup + General</text>
+      <!-- support -->
+      <rect x="20" y="320" width="408" height="96" rx="8" fill="#f5f5f5"/>
+      <rect x="20" y="320" width="408" height="96" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
+      <g transform="translate(36,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5l-5 5"/><path d="M12 19l7 0"/></g>
+      <text x="76" y="356" class="name">También cuando quieras</text>
+      <text x="76" y="378" class="sub">Desde Claude Code: /freshbooks-timesheet:draft,</text>
+      <text x="76" y="394" class="sub">hours, confirm y undo</text>
+      <rect x="692" y="320" width="408" height="96" rx="8" fill="#f5f5f5"/>
+      <rect x="692" y="320" width="408" height="96" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <g transform="translate(708,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></g>
+      <text x="748" y="356" class="name">Guardado en tu computadora</text>
+      <text x="748" y="378" class="sub">Configuración, borradores pendientes</text>
+      <text x="748" y="394" class="sub">y tu llave de acceso a FreshBooks</text>
+      <line x1="20" y1="448" x2="1100" y2="448" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <rect x="20" y="470" width="20" height="12" rx="3" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
+      <text x="52" y="480" class="legend">En tu computadora</text>
+      <rect x="200" y="470" width="20" height="12" rx="3" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="3,2"/>
+      <text x="232" y="480" class="legend">En internet</text>
+      <rect x="380" y="470" width="20" height="12" rx="3" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1"/>
+      <text x="412" y="480" class="legend">Tu decisión</text>
+      <rect x="560" y="470" width="20" height="12" rx="3" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <text x="592" y="480" class="legend">Datos guardados</text>
+      <path d="M 740,476 H 764" stroke="#0d9488" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+      <text x="772" y="480" class="legend">Solo con Publish</text>
+      <path d="M 920,476 H 944" stroke="#4f5d75" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+      <text x="952" y="480" class="legend">Se guarda o se usa</text>
     </svg>
     </div>
 
     <div class="notes">
       <div class="card">
-        <h2>El recorrido de cada día</h2>
-        <ol>
-          <li>A las 17:30, de lunes a viernes, el programador del sistema arranca el flujo diario.</li>
-          <li>El flujo lee tus sesiones de Claude Code del día y arma un resumen, sin secretos.</li>
-          <li><code>claude -p</code> convierte ese resumen en la nota del día.</li>
-          <li>La nota aparece en la ventana de confirmación, donde puedes editarla.</li>
-          <li>Tú decides: <strong>Publish</strong>, <strong>Later</strong> o <strong>Skip</strong>.</li>
-          <li><span class="accent">Solo con Publish</span>, el flujo crea el Standup y General en FreshBooks con tu token OAuth.</li>
-        </ol>
+        <h2>En pocas palabras</h2>
+        <ul>
+          <li><span class="accent">Nada se publica sin tu Publish.</span> Puedes editar la nota antes.</li>
+          <li>Si eliges <strong>Later</strong>, el borrador queda guardado y Claude Code te lo recuerda.</li>
+          <li>Solo salen de tu computadora el resumen del día, hacia Claude, y las dos entradas, hacia FreshBooks.</li>
+        </ul>
       </div>
       <div class="card">
-        <h2>Además</h2>
-        <p>Durante el día puedes usar los comandos del plugin, como <code>/freshbooks-timesheet:hours</code>. Pasan por el servidor MCP y usan el mismo flujo, así que también publican solo con Publish.</p>
-        <p>Solo dos cosas salen de tu computadora: el resumen del día hacia Claude y las dos entradas hacia FreshBooks.</p>
+        <details>
+          <summary>Detalles técnicos</summary>
+          <table>
+          <tr><th>1. Se activa solo</th><td>launchd en macOS, timer de systemd en Linux, Programador de tareas en Windows. Ejecutan <code>run.py</code> en la carpeta de configuración.</td></tr>
+          <tr><th>2. Lee tu día</th><td><code>mcp/digest.py</code> lee <code>~/.claude/projects/*.jsonl</code> y arma un resumen sin secretos.</td></tr>
+          <tr><th>3. Claude redacta</th><td><code>claude -p</code> recibe el resumen y devuelve la nota, con las reglas de <code>mcp/note_format.md</code> y tu <code>style.md</code>.</td></tr>
+          <tr><th>4. Tú revisas</th><td><code>mcp/confirm.py</code>: AppleScript en macOS, <code>zenity</code> en Linux, Windows Forms en Windows.</td></tr>
+          <tr><th>5. FreshBooks</th><td><code>mcp/freshbooks.py</code> crea las dos entradas con la API de FreshBooks (OAuth2).</td></tr>
+          <tr><th>También cuando quieras</th><td>Los comandos son skills del plugin que llaman al servidor MCP local (<code>mcp/server.py</code>).</td></tr>
+          <tr><th>Guardado en tu computadora</th><td><code>config.env</code>, <code>style.md</code> y los borradores en <code>~/.config/timesheet</code> (<code>%APPDATA%\timesheet</code> en Windows). La llave va en el Keychain en macOS, en un archivo con permisos 600 en Linux y cifrada con DPAPI en Windows.</td></tr>
+          </table>
+        </details>
       </div>
     </div>
 
