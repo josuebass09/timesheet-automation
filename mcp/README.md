@@ -30,7 +30,7 @@ claude mcp add -s user timesheet -- python3 /ruta/a/timesheet-automation/mcp/ser
 }
 ```
 
-La configuración se lee de `~/.config/timesheet/config.env` (ver `config.example.env` en la raíz del repo).
+La configuración se lee de `~/.config/timesheet/config.env` (ver `config.example.env` en la raíz del repo). `scripts/setup.sh --with-mcp` la crea, registra el servidor en Claude Code e instala la ejecución diaria. Con el plugin no hace falta registrarlo: el plugin trae su propio `.mcp.json`.
 
 ## Uso
 

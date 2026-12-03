@@ -7,7 +7,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>__ROOT__/run.sh</string>
+    <string>__APP__/run.sh</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>

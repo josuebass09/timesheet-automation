@@ -47,8 +47,15 @@ def load_config() -> dict:
     return cfg
 
 
+def holidays_path(cfg: dict) -> Path:
+    if cfg.get("TIMESHEET_HOLIDAYS"):
+        return Path(cfg["TIMESHEET_HOLIDAYS"])
+    user = CONFIG_DIR / "holidays.txt"
+    return user if user.exists() else ROOT / "holidays.txt"
+
+
 def holidays(cfg: dict) -> set:
-    path = Path(cfg.get("TIMESHEET_HOLIDAYS") or ROOT / "holidays.txt")
+    path = holidays_path(cfg)
     if not path.exists():
         return set()
     out = set()

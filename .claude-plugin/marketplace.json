@@ -1,0 +1,14 @@
+{
+  "name": "timesheet-automation",
+  "description": "Daily FreshBooks timesheet from Claude Code sessions",
+  "owner": {
+    "name": "josuebass09"
+  },
+  "plugins": [
+    {
+      "name": "timesheet",
+      "source": "./",
+      "description": "Drafts your daily FreshBooks timesheet from your Claude Code sessions and posts it only after you confirm."
+    }
+  ]
+}

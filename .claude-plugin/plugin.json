@@ -1,0 +1,13 @@
+{
+  "name": "timesheet",
+  "displayName": "Timesheet",
+  "version": "1.0.0",
+  "description": "Drafts your daily FreshBooks timesheet from your Claude Code sessions and posts it only after you confirm.",
+  "author": {
+    "name": "josuebass09",
+    "url": "https://github.com/josuebass09"
+  },
+  "homepage": "https://github.com/josuebass09/timesheet-automation",
+  "repository": "https://github.com/josuebass09/timesheet-automation",
+  "keywords": ["freshbooks", "timesheet", "time-tracking", "mcp"]
+}

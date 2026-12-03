@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import os
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
@@ -109,6 +110,7 @@ def generate_note(cfg: dict, day: date) -> dict:
         cmd += ["--model", cfg["CLAUDE_MODEL"]]
     try:
         res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity),
+                             env=dict(os.environ, TIMESHEET_HEADLESS="1"),
                              capture_output=True, text=True, timeout=600)
     except FileNotFoundError:
         raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
