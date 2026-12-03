@@ -1,8 +1,10 @@
 # timesheet-automation
 
-Registra cada día laboral en FreshBooks, sin abrir la web y **solo con tu confirmación**:
-- **Standup**: servicio Reunión, 30 min. El nombre sale de `STANDUP_NOTE` (por ejemplo "Acme Standup")
-- **General**: una línea por categoría que escribe la skill `/timesheet` a partir de tus sesiones de Claude Code del día, 7.5 h
+Registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin confirmación.
+
+Cada día crea dos entradas de tiempo:
+- **Standup**: la reunión diaria. Nombre en `STANDUP_NOTE` (por ejemplo "Acme Standup"), 30 min por defecto.
+- **General**: un resumen del trabajo del día, 7.5 h por defecto. Lo escribe la skill `/timesheet` de Claude Code a partir de las sesiones de ese día, con una línea por categoría:
 
 ```
 Tickets: PROJ-1423 webhook retry with backoff, tests, PR opened
@@ -14,59 +16,85 @@ Research: Postgres SKIP LOCKED vs advisory locks
 
 ## Cómo funciona
 
-1. launchd lo corre de lunes a viernes a las 17:30.
-2. Claude lee tus sesiones del día y genera la nota. Se guarda como borrador pendiente.
-3. Aparece un diálogo con la nota editable:
-   - **Publish**: sube ambas entradas.
-   - **Later**: el borrador queda pendiente. También pasa si no respondes en 30 min.
-   - **Skip**: ese día no se registra y no vuelve a preguntar.
-4. Los días laborales que falten (de los últimos `BACKFILL_DAYS` días) se ofrecen otra vez en la siguiente corrida.
+1. Un agente de launchd lo ejecuta de lunes a viernes a las 17:30.
+2. Claude Code lee las sesiones del día y genera la nota, que se guarda como borrador pendiente.
+3. Un diálogo muestra la nota editable:
+   - **Publish**: crea las dos entradas en FreshBooks.
+   - **Later**: el borrador sigue pendiente. Pasa lo mismo si nadie responde antes de `CONFIRM_TIMEOUT`.
+   - **Skip**: ese día no se registra y no se vuelve a preguntar.
+4. Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución.
 
-Nada se publica sin presionar **Publish**, ni desde el cron ni desde el MCP.
+Ninguna ruta publica sin **Publish**: ni el agente programado, ni la skill, ni el MCP.
 
-## Instalación (Mac de trabajo)
+## Requisitos
+
+- macOS para el flujo completo: launchd para programarlo, Keychain para los tokens y el diálogo de confirmación. En Linux funcionan la CLI y el MCP; la confirmación se hace en la terminal con `./run.sh confirm`.
+- Python 3.9 o superior. No usa dependencias externas.
+- [Claude Code](https://claude.com/claude-code) instalado y con sesión iniciada. Las sesiones de trabajo deben ocurrir en la misma máquina.
+- Una cuenta de FreshBooks que pueda crear una app de API en el [portal de desarrolladores](https://my.freshbooks.com/#/developer).
+
+## Instalación
 
 ```bash
-git clone <repo> ~/timesheet-automation      # fuera de Documents/Desktop/Downloads
+git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-automation
 cd ~/timesheet-automation && ./install.sh     # skill + config + MCP + launchd; pregunta el nombre del standup
 python3 skill/scripts/freshbooks.py auth      # una sola vez (OAuth)
-python3 skill/scripts/freshbooks.py discover  # copia los ids a ~/.config/timesheet/config.env
-./run.sh draft                                # revisa la nota y el payload, sin publicar
+python3 skill/scripts/freshbooks.py discover  # muestra los ids para ~/.config/timesheet/config.env
+./run.sh draft                                # muestra la nota y el payload, sin publicar
 ```
 
-En `auth`: crea la app en https://my.freshbooks.com/#/developer con redirect `https://localhost/callback`. Después de aprobar, el navegador no carga la página: copia esa URL y pégala en la terminal.
-
-Si tu cuenta de miembro de equipo no tiene portal de desarrollador, el plan B es Playwright con la sesión del navegador. Todavía no está implementado.
+- En macOS, clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad del sistema impide que launchd ejecute scripts ahí.
+- Para `auth`, crea la app con redirect `https://localhost/callback`. Al aprobar, el navegador no carga esa página: copia la URL de la barra de direcciones y pégala en la terminal.
+- Con `discover` obtienes los valores de `FB_BUSINESS_ID`, `FB_IDENTITY_ID`, `FB_PROJECT_ID` y los servicios para el standup (`FB_SERVICE_MEETING_ID`) y para General (`FB_SERVICE_GENERAL_ID`).
 
 ## Comandos
 
 | Comando | Qué hace |
 |---|---|
-| `./run.sh` | Hoy + días faltantes, con diálogo de confirmación (lo mismo que hace launchd) |
-| `./run.sh confirm [FECHA]` | Reabre el diálogo de los borradores pendientes |
+| `./run.sh` | Hoy y días faltantes, con confirmación (lo mismo que hace launchd) |
+| `./run.sh confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
 | `./run.sh regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
 | `./run.sh draft [FECHA]` | Muestra la nota y el payload, sin publicar |
 | `./run.sh hours [DESDE] [HASTA]` | Horas por día (ok / partial / missing); por defecto, la semana actual |
 | `./run.sh undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
-| `/timesheet [FECHA]` en Claude Code | Muestra la nota; con `post` la envía al diálogo |
+| `/timesheet [FECHA]` en Claude Code | Muestra la nota; con `post` la manda a confirmación |
 
-## MCP `timesheet` (Claude Code)
+## MCP `timesheet`
 
-`install.sh` lo registra con `claude mcp add -s user timesheet`. Es local y usa solo la librería estándar de Python; ningún tercero accede a tu cuenta. Herramientas:
+`install.sh` lo registra en Claude Code con `claude mcp add -s user timesheet`. Corre en local, usa solo la librería estándar de Python y no envía datos a terceros. Herramientas:
 
 - `timesheet_hours`: horas por día y días faltantes ("¿cuántas horas llevo esta semana?")
 - `timesheet_entries`: entradas de un día
-- `timesheet_pending`: borradores esperando confirmación
-- `timesheet_submit`: envía una nota al diálogo de confirmación; publica solo con Publish
-- `timesheet_undo`: borra lo que creó la herramienta ese día
+- `timesheet_pending`: borradores que esperan confirmación
+- `timesheet_submit`: manda una nota a confirmación; publica solo con Publish
+- `timesheet_undo`: borra las entradas que creó la herramienta ese día
 
-## Ajustes
+## Configuración
 
+Todo vive en `~/.config/timesheet/config.env`, que no forma parte del repo. Ver `config.example.env`.
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `STANDUP_NOTE` | `Daily Standup` | Nota de la entrada del standup. Sin prompt: `STANDUP_NOTE="Acme Standup" ./install.sh` |
+| `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Duración de cada entrada |
+| `DAY_START` | `09:00` | Hora de inicio de las entradas |
+| `TIMESHEET_LANG` | `English` | Idioma de la nota |
+| `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
+| `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
+| `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |
+| `CONFIRM_TIMEOUT` | `1800` | Segundos que espera el diálogo |
+
+Otros ajustes:
 - Feriados y vacaciones: una fecha por línea en `holidays.txt`.
-- Redacción de la nota: `skill/style.md`.
-- Nombre del standup (`STANDUP_NOTE`), horario, duraciones, idioma y tiempo de espera del diálogo: `~/.config/timesheet/config.env`. Para fijar el nombre sin prompt: `STANDUP_NOTE="Acme Standup" ./install.sh`.
-- Logs: `~/Library/Logs/timesheet.log`.
-- Los tokens van en el Keychain (`timesheet-freshbooks`). El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
+- Estilo de la nota: `skill/style.md`; conviene poner ahí ejemplos propios.
+- Horario de ejecución: `launchd/*.plist` (vuelve a correr `./install.sh` después de cambiarlo).
+- Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
+- Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
+
+## Limitaciones
+
+- Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores; para esos casos no hay alternativa por ahora.
+- Solo ve el trabajo hecho en Claude Code en esa máquina.
 
 ## Tests
 
