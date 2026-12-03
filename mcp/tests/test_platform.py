@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -111,7 +111,7 @@ class LauncherTest(unittest.TestCase):
 
 class SchedulerBuildersTest(unittest.TestCase):
     def test_launchd_plist(self):
-        data = scheduler.launchd_plist("/usr/bin/python3", Path("/Users/me/.config/timesheet/run.py"), "17:30")
+        data = scheduler.launchd_plist("/usr/bin/python3", PurePosixPath("/Users/me/.config/timesheet/run.py"), "17:30")
         self.assertEqual(data["Label"], "com.timesheet-automation")
         self.assertEqual(data["ProgramArguments"], ["/usr/bin/python3", "/Users/me/.config/timesheet/run.py"])
         self.assertEqual([d["Weekday"] for d in data["StartCalendarInterval"]], [1, 2, 3, 4, 5])
@@ -119,7 +119,7 @@ class SchedulerBuildersTest(unittest.TestCase):
         plistlib.dumps(data)
 
     def test_systemd_units_quote_paths(self):
-        service, timer = scheduler.systemd_units("/opt/py thon/bin/python3", Path("/home/me/50% done/run.py"),
+        service, timer = scheduler.systemd_units("/opt/py thon/bin/python3", PurePosixPath("/home/me/50% done/run.py"),
                                                  "08:05", {"DISPLAY": ":0"})
         self.assertIn('ExecStart="/opt/py thon/bin/python3" "/home/me/50%% done/run.py"', service)
         self.assertIn('Environment="DISPLAY=:0"', service)

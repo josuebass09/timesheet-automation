@@ -17,14 +17,26 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.13"]
+        python: ["3.13"]
+        include:
+          # Oldest supported Python. setup-python no longer ships 3.9 for the newest
+          # Ubuntu or for Apple silicon, so use an older Ubuntu and the Mac's own
+          # python3 (Xcode command line tools), which is what most Mac users run.
+          - os: ubuntu-22.04
+            python: "3.9"
+          - os: windows-latest
+            python: "3.9"
+          - os: macos-latest
+            python: system
     env:
       # Throwaway runners: allow the tests that create keychain items, scheduled tasks and dialogs.
       TIMESHEET_NATIVE_TESTS: "1"
+      PY: ${{ matrix.python == 'system' && '/usr/bin/python3' || 'python' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
+        if: matrix.python != 'system'
         with:
           python-version: ${{ matrix.python }}
 
@@ -35,22 +47,24 @@ jobs:
       - name: MCP tests
         shell: bash
         run: |
+          "$PY" --version
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a python -m unittest discover -s mcp/tests -v
+            xvfb-run -a "$PY" -m unittest discover -s mcp/tests -v
           else
-            python -m unittest discover -s mcp/tests -v
+            "$PY" -m unittest discover -s mcp/tests -v
           fi
 
       - name: Plugin tests
-        run: python -m unittest discover -s tests -v
+        shell: bash
+        run: '"$PY" -m unittest discover -s tests -v'
 
   validate:
     name: Plugin manifest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
