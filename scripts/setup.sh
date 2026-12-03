@@ -62,7 +62,7 @@ done
 
 # 2. Stable path for launchd; the plugin's SessionStart hook re-points it after updates
 ln -sfn "$ROOT" "$APP_LINK"
-chmod +x "$ROOT/run.sh" "$ROOT"/mcp/*.py "$ROOT"/hooks/*.py
+chmod +x "$ROOT/run.sh" "$ROOT/mcp/server.py" "$ROOT/mcp/freshbooks.py" "$ROOT/mcp/timesheet.py" "$ROOT/hooks/session_start.py"
 echo "✓ $APP_LINK → $ROOT"
 
 # 3. MCP server for git-clone installs (the plugin brings its own)
