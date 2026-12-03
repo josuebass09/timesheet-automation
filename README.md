@@ -99,6 +99,27 @@ La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que
 - `~/.config/timesheet/holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `~/.config/timesheet/config.env`: duraciones, hora de inicio, idioma y filtros. Ver [Configuración](#configuración).
 
+### Uso diario
+
+De lunes a viernes a las 17:30 aparece un diálogo con la nota del día, que puedes editar:
+- **Publish**: crea las dos entradas en FreshBooks.
+- **Later**: el borrador queda pendiente. Pasa lo mismo si no respondes antes de `CONFIRM_TIMEOUT`.
+- **Skip**: ese día no se registra y no vuelve a preguntar.
+
+Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Al abrir Claude Code, el plugin avisa si hay borradores pendientes.
+
+| Comando | Qué hace |
+|---|---|
+| `/timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
+| `/timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
+| `/timesheet:confirm` | Revisa y confirma los borradores pendientes |
+| `/timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
+| `/timesheet:setup` | Configuración inicial; se puede repetir |
+
+También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
+
+Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comandos, ni el MCP.
+
 ### Configuración
 
 Todo vive en `~/.config/timesheet/`, fuera del plugin, así que las actualizaciones no lo tocan.
@@ -178,27 +199,6 @@ rm -rf ~/.config/timesheet
 ```
 
 Y en Claude Code: `/plugin uninstall timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
-
-## Uso diario
-
-De lunes a viernes a las 17:30 aparece un diálogo con la nota del día, que puedes editar:
-- **Publish**: crea las dos entradas en FreshBooks.
-- **Later**: el borrador queda pendiente. Pasa lo mismo si no respondes antes de `CONFIRM_TIMEOUT`.
-- **Skip**: ese día no se registra y no vuelve a preguntar.
-
-Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Al abrir Claude Code, el plugin avisa si hay borradores pendientes.
-
-| Comando | Qué hace |
-|---|---|
-| `/timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
-| `/timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
-| `/timesheet:confirm` | Revisa y confirma los borradores pendientes |
-| `/timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
-| `/timesheet:setup` | Configuración inicial; se puede repetir |
-
-También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
-
-Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comandos, ni el MCP.
 
 ## Tests
 
