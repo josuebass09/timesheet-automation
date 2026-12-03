@@ -149,6 +149,18 @@ El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README
 | `run.sh hours [DESDE] [HASTA]` | Horas por día |
 | `run.sh undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
 
+### Cómo funciona
+
+| Pieza | Rol |
+|---|---|
+| `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación. Ver [mcp/README.md](mcp/README.md) |
+| `skills/` | Los comandos `/timesheet:*` |
+| `hooks/` | Al iniciar una sesión, avisa de pendientes y mantiene `~/.config/timesheet/app` apuntando a la versión instalada |
+| `scripts/setup.sh` + `launchd/` | Config local y ejecución diaria (`~/.config/timesheet/app/run.sh`) |
+| `.claude-plugin/` | Manifiesto del plugin y marketplace |
+
+La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
+
 ### Si algo falla
 
 - Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
@@ -187,18 +199,6 @@ Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrec
 También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
 
 Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comandos, ni el MCP.
-
-## Cómo funciona
-
-| Pieza | Rol |
-|---|---|
-| `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación. Ver [mcp/README.md](mcp/README.md) |
-| `skills/` | Los comandos `/timesheet:*` |
-| `hooks/` | Al iniciar una sesión, avisa de pendientes y mantiene `~/.config/timesheet/app` apuntando a la versión instalada |
-| `scripts/setup.sh` + `launchd/` | Config local y ejecución diaria (`~/.config/timesheet/app/run.sh`) |
-| `.claude-plugin/` | Manifiesto del plugin y marketplace |
-
-La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
 
 ## Tests
 
