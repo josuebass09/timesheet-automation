@@ -1,0 +1,5 @@
+# One YYYY-MM-DD per line: days off (holidays, vacation). Lines starting with # are ignored.
+2026-12-24
+2026-12-25
+2026-12-31
+2027-01-01

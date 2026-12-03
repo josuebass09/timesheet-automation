@@ -1,0 +1,88 @@
+"""End-to-end tests for parse_note.py and run.sh using a fake `claude` binary."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+import parse_note  # noqa: E402
+
+
+def claude_output(result, is_error=False):
+    return json.dumps({"type": "result", "is_error": is_error, "result": result})
+
+
+class ParseNoteTest(unittest.TestCase):
+    def test_plain_and_fenced(self):
+        inner = '{"note": "Tickets:  PROJ-2 fix \\n\\n - PR reviews: #1  ", "skip": false, "reason": ""}'
+        for result in (inner, f"```json\n{inner}\n```", f"Here you go:\n{inner}"):
+            self.assertEqual(parse_note.extract(claude_output(result)),
+                             {"note": "Tickets: PROJ-2 fix\nPR reviews: #1", "skip": False, "reason": ""})
+
+    def test_skip_and_empty(self):
+        self.assertTrue(parse_note.extract(claude_output('{"note": "", "skip": true, "reason": "no work"}'))["skip"])
+        self.assertEqual(parse_note.extract(claude_output('{"note": "  "}'))["reason"], "empty note")
+
+    def test_errors(self):
+        with self.assertRaises(ValueError):
+            parse_note.extract(claude_output("boom", is_error=True))
+        with self.assertRaises(ValueError):
+            parse_note.extract(claude_output("no json here"))
+
+
+class RunShTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        fake = self.dir / "claude"
+        fake.write_text("#!/bin/bash\necho \"$@\" >> \"$(dirname \"$0\")/calls.txt\"\n"
+                        "cat \"$(dirname \"$0\")/answer.json\"\n")
+        fake.chmod(0o755)
+        (self.dir / "config.env").write_text(f'CLAUDE_BIN={fake}\nSTANDUP_NOTE="Acme Standup"\nBACKFILL_DAYS=0\n')
+        (self.dir / "holidays.txt").write_text("# test\n2026-12-25\n")
+        self.env = dict(os.environ, TIMESHEET_CONFIG=str(self.dir / "config.env"),
+                        TIMESHEET_HOME=str(self.dir), TIMESHEET_LOG=str(self.dir / "log.txt"),
+                        TIMESHEET_HOLIDAYS=str(self.dir / "holidays.txt"), TMPDIR=str(self.dir))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_sh(self, *args, answer='{"note": "Tickets: PROJ-3 fix\\nPR reviews: #12", "skip": false}'):
+        (self.dir / "answer.json").write_text(claude_output(answer))
+        return subprocess.run(["bash", str(ROOT / "run.sh"), *args], env=self.env,
+                              capture_output=True, text=True, timeout=60)
+
+    def test_draft_shows_payload(self):
+        res = self.run_sh("draft", "2026-11-30")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual([e["duration"] for e in payload["entries"]], [1800, 27000])
+        self.assertEqual(payload["entries"][0]["note"], "Acme Standup")  # from config.env
+        self.assertEqual(payload["entries"][1]["note"], "Tickets: PROJ-3 fix\nPR reviews: #12")
+        self.assertIn("/timesheet 2026-11-30", (self.dir / "calls.txt").read_text())
+
+    def test_weekend_and_holiday_skip_without_calling_claude(self):
+        for day in ("2026-11-29", "2026-12-25"):
+            res = self.run_sh("draft", day)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("not a workday", res.stderr)
+        self.assertFalse((self.dir / "calls.txt").exists())
+
+    def test_skill_skip_is_reported(self):
+        res = self.run_sh("draft", "2026-11-30", answer='{"note": "", "skip": true, "reason": "no work sessions"}')
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("skipped by skill (no work sessions)", res.stderr)
+
+    def test_bad_claude_output_fails(self):
+        res = self.run_sh("draft", "2026-11-30", answer="sorry, cannot do that")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("ERROR", res.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

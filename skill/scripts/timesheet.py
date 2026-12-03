@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Daily timesheet flow: Claude Code sessions → note → your confirmation → FreshBooks.
+
+    timesheet.py run     [DATE]   today (or DATE) plus missed workdays; asks before posting
+    timesheet.py confirm [DATE]   re-open the dialog for pending drafts (all, or one date)
+    timesheet.py regen   DATE     discard the pending draft / skip mark and start over
+    timesheet.py draft   [DATE]   generate a fresh note and print the payload; posts nothing
+    timesheet.py submit  DATE (--note TEXT | --note-file PATH)
+                                  ask for confirmation, then post the given note
+    timesheet.py hours   [FROM] [TO]   hours per day (default: this week)
+    timesheet.py undo    [DATE]   delete the entries this tool created that day
+
+Nothing is posted without an explicit "Publish" in the confirmation dialog.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import confirm
+import freshbooks as fb
+import parse_note
+import ts_config
+
+
+class FlowError(RuntimeError):
+    pass
+
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def log_path(cfg: dict) -> Path:
+    if cfg.get("TIMESHEET_LOG"):
+        return Path(cfg["TIMESHEET_LOG"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Logs" / "timesheet.log"
+    return Path.home() / ".local" / "state" / "timesheet.log"
+
+
+def log(cfg: dict, msg: str) -> None:
+    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
+    print(line, file=sys.stderr)
+    path = log_path(cfg)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as fh:
+        fh.write(line + "\n")
+
+
+# ── Pending drafts ────────────────────────────────────────────────────────────
+
+def pending_dir() -> Path:
+    return fb.CONFIG_DIR / "pending"
+
+
+def load_pending(day: date) -> str | None:
+    path = pending_dir() / f"{day}.txt"
+    return path.read_text() if path.exists() else None
+
+
+def save_pending(day: date, note: str) -> None:
+    pending_dir().mkdir(parents=True, exist_ok=True)
+    (pending_dir() / f"{day}.txt").write_text(note)
+
+
+def clear_pending(day: date) -> None:
+    for suffix in (".txt", ".skip"):
+        path = pending_dir() / f"{day}{suffix}"
+        if path.exists():
+            path.unlink()
+
+
+def mark_skipped(day: date) -> None:
+    clear_pending(day)
+    pending_dir().mkdir(parents=True, exist_ok=True)
+    (pending_dir() / f"{day}.skip").write_text("")
+
+
+def is_skipped(day: date) -> bool:
+    return (pending_dir() / f"{day}.skip").exists()
+
+
+def list_pending() -> list:
+    if not pending_dir().exists():
+        return []
+    return sorted(date.fromisoformat(p.stem) for p in pending_dir().glob("*.txt"))
+
+
+# ── Note generation ───────────────────────────────────────────────────────────
+
+def generate_note(cfg: dict, day: date) -> dict:
+    """Run the /timesheet skill headless and return {"note", "skip", "reason"}."""
+    claude = cfg.get("CLAUDE_BIN") or "claude"
+    cmd = [claude, "-p", f"/timesheet {day}", "--output-format", "json"]
+    if cfg.get("CLAUDE_MODEL"):
+        cmd += ["--model", cfg["CLAUDE_MODEL"]]
+    cmd += ["--allowedTools", "Bash(python3:*)", "Read"]
+    env = dict(os.environ, **{k: v for k, v in cfg.items() if k.startswith("TIMESHEET_") and v})
+    try:
+        res = subprocess.run(cmd, cwd=str(Path.home()), env=env, capture_output=True, text=True,
+                             timeout=600, stdin=subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
+    except subprocess.TimeoutExpired:
+        raise FlowError("claude -p timed out after 10 minutes")
+    if res.returncode != 0:
+        raise FlowError(f"claude -p failed ({res.returncode}): {res.stderr.strip()[:300]}")
+    try:
+        return parse_note.extract(res.stdout)
+    except (ValueError, json.JSONDecodeError) as err:
+        raise FlowError(f"could not parse note: {err}")
+
+
+# ── Flow ──────────────────────────────────────────────────────────────────────
+
+class Flow:
+    def __init__(self, cfg: dict, client=None, generate=generate_note, ask=confirm.ask, notify=confirm.notify):
+        self.cfg = cfg
+        self.client = client or fb.Client(cfg)
+        self.generate = generate
+        self.ask = ask
+        self.notify = notify
+
+    def log(self, msg: str) -> None:
+        log(self.cfg, msg)
+
+    def existing(self, day: date) -> list:
+        fb.require(self.cfg, "FB_BUSINESS_ID")
+        return self.client.entries(self.cfg["FB_BUSINESS_ID"], self.cfg.get("FB_IDENTITY_ID", ""), day)
+
+    def confirm_and_post(self, day: date, note: str) -> str:
+        action, note = self.ask(day.isoformat(), note, self.cfg)
+        if action == confirm.PUBLISH:
+            result = fb.post_day(self.cfg, self.client, day, note)
+            clear_pending(day)
+            self.log(f"{day}: posted {json.dumps(result)}")
+            self.notify(f"{day} logged in FreshBooks. Undo: run.sh undo {day}")
+        elif action == confirm.SKIP:
+            mark_skipped(day)
+            self.log(f"{day}: skipped by you; no entries")
+        else:
+            save_pending(day, note)
+            self.log(f"{day}: left pending")
+            self.notify(f"{day} timesheet is pending. Run: run.sh confirm")
+        return action
+
+    def process_day(self, day: date, mode: str) -> str:
+        """mode: run | confirm | draft. Returns what happened, for logs and tests."""
+        if not ts_config.is_workday(day, self.cfg):
+            self.log(f"{day}: not a workday, skip")
+            return "off"
+        if mode == "run" and is_skipped(day):
+            self.log(f"{day}: you skipped this day earlier")
+            return "skipped-before"
+        if mode in ("run", "confirm") and fb.day_complete(self.existing(day), self.cfg["STANDUP_NOTE"]):
+            clear_pending(day)
+            self.log(f"{day}: already logged, skip")
+            return "complete"
+
+        note = load_pending(day) if mode != "draft" else None
+        if note is None:
+            if mode == "confirm":
+                self.log(f"{day}: no pending draft")
+                return "no-draft"
+            self.log(f"{day}: generating note")
+            res = self.generate(self.cfg, day)
+            if res["skip"]:
+                self.log(f"{day}: skipped by skill ({res['reason']})")
+                if mode == "run":
+                    self.notify(f"{day}: no work found ({res['reason'][:120]})")
+                return "no-work"
+            note = res["note"]
+            self.log(f"{day}: note:\n{note}")
+            if mode == "draft":
+                payload = fb.build_entries(self.cfg, day, note)
+                print(json.dumps({"dry_run": True, "entries": payload}, indent=1, ensure_ascii=False))
+                return "draft"
+            save_pending(day, note)
+        return self.confirm_and_post(day, note)
+
+    def run(self, today: date) -> None:
+        backfill = int(self.cfg.get("BACKFILL_DAYS") or 0)
+        days = [today - timedelta(days=i) for i in range(backfill, 0, -1)] + [today]
+        for day in days:
+            self.process_day(day, "run")
+
+
+# ── CLI ───────────────────────────────────────────────────────────────────────
+
+def acquire_lock():
+    fb.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    fh = open(fb.CONFIG_DIR / "run.lock", "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        return None
+    return fh  # released when the process exits
+
+
+def main(argv: list | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Daily FreshBooks timesheet")
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("run", "confirm", "draft", "undo"):
+        sub.add_parser(name).add_argument("date", nargs="?", type=date.fromisoformat)
+    sub.add_parser("regen").add_argument("date", type=date.fromisoformat)
+    sp = sub.add_parser("submit")
+    sp.add_argument("date", type=date.fromisoformat)
+    g = sp.add_mutually_exclusive_group(required=True)
+    g.add_argument("--note")
+    g.add_argument("--note-file")
+    hp = sub.add_parser("hours")
+    hp.add_argument("date_from", nargs="?", type=date.fromisoformat)
+    hp.add_argument("date_to", nargs="?", type=date.fromisoformat)
+    args = ap.parse_args(argv)
+    cmd = args.cmd or "run"
+    day = getattr(args, "date", None)
+    today = date.today()
+    cfg = ts_config.load_config()
+
+    lock = None
+    if cmd in ("run", "confirm", "regen", "submit"):
+        lock = acquire_lock()
+        if lock is None:
+            log(cfg, "another timesheet run is in progress, exit")
+            return 0
+    try:
+        flow = Flow(cfg)
+        if cmd == "run":
+            flow.process_day(day, "run") if day else flow.run(today)
+        elif cmd == "confirm":
+            for d in ([day] if day else list_pending()):
+                flow.process_day(d, "confirm")
+        elif cmd == "regen":
+            clear_pending(day)
+            flow.process_day(day, "run")
+        elif cmd == "draft":
+            flow.process_day(day or today, "draft")
+        elif cmd == "submit":
+            note = Path(args.note_file).read_text() if args.note_file else args.note
+            note = confirm.normalize(note or "")
+            if not note:
+                raise FlowError("empty note")
+            save_pending(day, note)
+            print(flow.confirm_and_post(day, note))
+        elif cmd == "undo":
+            d = day or today
+            ids = fb.undo_day(cfg, flow.client, d)
+            log(cfg, f"{d}: undo deleted {ids}" if ids else f"{d}: nothing to undo")
+        elif cmd == "hours":
+            first = args.date_from or today - timedelta(days=today.weekday())
+            print(fb.format_hours(fb.hours_report(cfg, flow.client, first, args.date_to or today)))
+        return 0
+    except (FlowError, fb.FreshBooksError, RuntimeError) as err:
+        log(cfg, f"ERROR: {err}")
+        confirm.notify(f"Timesheet failed: {str(err)[:150]}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

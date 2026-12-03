@@ -1,0 +1,130 @@
+import io
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill" / "scripts"))
+import freshbooks as fb  # noqa: E402
+import timesheet  # noqa: E402
+from test_freshbooks import CFG, STANDUP, FakeAPI, MemoryStore, tokens  # noqa: E402
+
+WED = date(2026, 12, 2)
+SAT = date(2026, 12, 5)
+NOTE = "Tickets: PROJ-1 fix\nPR reviews: #2"
+
+
+class FlowBase(unittest.TestCase):
+    """Fixtures only; no tests here so subclasses in other files don't re-run them."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        for name, value in (("CONFIG_DIR", d), ("LOCK_FILE", d / "lock"), ("STATE_FILE", d / "state.json")):
+            p = mock.patch.object(fb, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+        self.cfg = dict(CFG, TIMESHEET_HOLIDAYS=str(d / "none.txt"), TIMESHEET_LOG=str(d / "log.txt"),
+                        BACKFILL_DAYS="0")
+        self.api = FakeAPI()
+        self.generated, self.asked, self.notes = [], [], []
+        self.answers = []
+        self.gen_result = {"note": NOTE, "skip": False, "reason": ""}
+        stderr = mock.patch("sys.stderr", new=io.StringIO())
+        stderr.start()
+        self.addCleanup(stderr.stop)
+
+    def flow(self):
+        def generate(cfg, day):
+            self.generated.append(day)
+            return dict(self.gen_result)
+
+        def ask(day, note, cfg):
+            self.asked.append((day, note))
+            return self.answers.pop(0)
+
+        return timesheet.Flow(self.cfg, client=fb.Client(self.cfg, MemoryStore(tokens()), opener=self.api),
+                              generate=generate, ask=ask, notify=self.notes.append)
+
+    def posts(self):
+        return [r[2]["time_entry"] for r in self.api.requests if r[0] == "POST" and "time_entries" in r[1]]
+
+
+class FlowTest(FlowBase):
+    def test_publish_posts_edited_note_and_clears_pending(self):
+        self.answers = [("publish", "Tickets: PROJ-1 fix (edited)")]
+        self.assertEqual(self.flow().process_day(WED, "run"), "publish")
+        self.assertEqual([p["note"] for p in self.posts()], [STANDUP, "Tickets: PROJ-1 fix (edited)"])
+        self.assertIsNone(timesheet.load_pending(WED))
+        self.assertIn("logged", self.notes[-1])
+
+    def test_later_keeps_pending_and_reuses_it_without_regenerating(self):
+        self.answers = [("later", NOTE + "\nResearch: x"), ("publish", NOTE + "\nResearch: x")]
+        flow = self.flow()
+        self.assertEqual(flow.process_day(WED, "run"), "later")
+        self.assertEqual(self.posts(), [])
+        self.assertEqual(timesheet.load_pending(WED), NOTE + "\nResearch: x")
+        self.assertEqual(timesheet.list_pending(), [WED])
+        self.assertEqual(flow.process_day(WED, "confirm"), "publish")
+        self.assertEqual(len(self.generated), 1)
+        self.assertEqual(self.asked[1][1], NOTE + "\nResearch: x")
+
+    def test_skip_is_remembered(self):
+        self.answers = [("skip", NOTE)]
+        flow = self.flow()
+        self.assertEqual(flow.process_day(WED, "run"), "skip")
+        self.assertEqual(flow.process_day(WED, "run"), "skipped-before")
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.posts(), [])
+
+    def test_complete_day_is_not_regenerated(self):
+        self.api.existing = [{"note": STANDUP}, {"note": "manual"}]
+        self.assertEqual(self.flow().process_day(WED, "run"), "complete")
+        self.assertEqual(self.generated, [])
+
+    def test_weekend_and_no_work(self):
+        flow = self.flow()
+        self.assertEqual(flow.process_day(SAT, "run"), "off")
+        self.gen_result = {"note": "", "skip": True, "reason": "no work sessions"}
+        self.assertEqual(flow.process_day(WED, "run"), "no-work")
+        self.assertEqual(self.asked, [])
+        self.assertIn("no work", self.notes[-1])
+
+    def test_confirm_without_draft_does_nothing(self):
+        self.assertEqual(self.flow().process_day(WED, "confirm"), "no-draft")
+        self.assertEqual(self.generated, [])
+
+    def test_draft_never_asks_or_posts(self):
+        with mock.patch("sys.stdout", new=io.StringIO()) as out:
+            self.assertEqual(self.flow().process_day(WED, "draft"), "draft")
+        self.assertIn('"dry_run": true', out.getvalue())
+        self.assertEqual((self.asked, self.posts()), ([], []))
+        self.assertEqual(self.api.requests, [])
+
+    def test_run_backfills_previous_days_oldest_first(self):
+        self.cfg["BACKFILL_DAYS"] = "2"
+        self.answers = [("later", NOTE)] * 3
+        self.flow().run(WED)
+        self.assertEqual([d for d, _ in self.asked], ["2026-11-30", "2026-12-01", "2026-12-02"])
+
+
+class HoursReportTest(FlowBase):
+    def test_statuses(self):
+        def entry(day, hours):
+            from datetime import datetime
+            started = datetime(2026, 11, int(day[-2:]), 10).astimezone()
+            return {"started_at": fb.utc_iso(started), "duration": int(hours * 3600)}
+        self.api.existing = [entry("2026-11-23", 0.5), entry("2026-11-23", 7.5), entry("2026-11-24", 0.5)]
+        client = fb.Client(self.cfg, MemoryStore(tokens()), opener=self.api)
+        rows = fb.hours_report(self.cfg, client, date(2026, 11, 23), date(2026, 11, 29), today=date(2026, 11, 26))
+        self.assertEqual([r["status"] for r in rows],
+                         ["ok", "partial", "missing", "missing", "future", "off", "off"])
+        self.assertEqual(rows[0]["hours"], 8.0)
+        self.assertIn("needs attention: 2026-11-24, 2026-11-25, 2026-11-26", fb.format_hours(rows))
+
+
+if __name__ == "__main__":
+    unittest.main()
