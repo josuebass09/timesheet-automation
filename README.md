@@ -2,6 +2,8 @@
 
 <img src=".claude-plugin/icon.png" alt="" width="96">
 
+[![tests](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml/badge.svg)](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml)
+
 **Timesheet for FreshBooks** (`freshbooks-timesheet`) es un plugin de Claude Code que registra tus horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
 
 Funciona solo en **Claude Code** (terminal, extensiones de IDE o la pestaña Code de la app de escritorio), en **macOS, Linux y Windows**. No es un producto oficial de FreshBooks ni está afiliado a FreshBooks.
@@ -344,6 +346,8 @@ Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria 
 python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
 claude plugin validate .
 ```
+
+En cada push, GitHub Actions corre los tests en macOS, Linux y Windows con Python 3.9 y 3.13 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). Ahí también corren tests de integración con el sistema real: Keychain, DPAPI, PowerShell, launchd, Programador de tareas, systemd y las ventanas de confirmación. Crean llaveros y tareas programadas, así que en tu computadora solo corren si defines `TIMESHEET_NATIVE_TESTS=1`.
 
 ## Licencia
 
