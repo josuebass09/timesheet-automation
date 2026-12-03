@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.josue.timesheet</string>
+  <string>com.timesheet-automation</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>

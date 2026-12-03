@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd -P)"
 CONF_DIR="$HOME/.config/timesheet"
 SKILL_LINK="$HOME/.claude/skills/timesheet"
-LABEL="com.josue.timesheet"
+LABEL="com.timesheet-automation"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 case "$ROOT" in
