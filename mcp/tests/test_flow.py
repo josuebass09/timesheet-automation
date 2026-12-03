@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import freshbooks as fb  # noqa: E402
 import timesheet  # noqa: E402
 from test_freshbooks import CFG, STANDUP, FakeAPI, MemoryStore, tokens  # noqa: E402

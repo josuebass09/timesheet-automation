@@ -49,16 +49,20 @@ PY
 else
   echo "• config already exists: $CONF_DIR/config.env"
 fi
-chmod +x "$ROOT/run.sh" "$ROOT"/skill/scripts/*.py
+chmod +x "$ROOT/run.sh" "$ROOT"/mcp/*.py
+if [ ! -f "$CONF_DIR/style.md" ]; then
+  cp "$ROOT/mcp/style.example.md" "$CONF_DIR/style.md"
+  echo "✓ note style examples → $CONF_DIR/style.md (replace with your own notes)"
+fi
 
 # 3. MCP server for Claude Code (hours per day, pending drafts, submit with confirmation)
 if command -v claude >/dev/null 2>&1; then
   claude mcp remove -s user timesheet >/dev/null 2>&1 || true
-  claude mcp add -s user timesheet -- python3 "$ROOT/skill/scripts/mcp_server.py" >/dev/null
+  claude mcp add -s user timesheet -- python3 "$ROOT/mcp/server.py" >/dev/null
   echo "✓ MCP server 'timesheet' registered (user scope)"
 else
   echo "• claude CLI not found: register later with"
-  echo "  claude mcp add -s user timesheet -- python3 $ROOT/skill/scripts/mcp_server.py"
+  echo "  claude mcp add -s user timesheet -- python3 $ROOT/mcp/server.py"
 fi
 
 # 4. launchd (macOS only)
@@ -78,8 +82,8 @@ fi
 cat <<EOF
 
 Next steps:
-  1. python3 $ROOT/skill/scripts/freshbooks.py auth
-  2. python3 $ROOT/skill/scripts/freshbooks.py discover   → fill $CONF_DIR/config.env
+  1. python3 $ROOT/mcp/freshbooks.py auth
+  2. python3 $ROOT/mcp/freshbooks.py discover   → fill $CONF_DIR/config.env
   3. $ROOT/run.sh draft                                    → check the note and payload
   3b. $ROOT/run.sh hours                                   → hours logged this week
   4. Optional: alias timesheet='$ROOT/run.sh'

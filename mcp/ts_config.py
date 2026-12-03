@@ -5,7 +5,8 @@ import os
 from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+MCP_DIR = Path(__file__).resolve().parent
+ROOT = MCP_DIR.parent
 CONFIG_DIR = Path(os.environ.get("TIMESHEET_HOME", Path.home() / ".config" / "timesheet"))
 
 DEFAULTS = {

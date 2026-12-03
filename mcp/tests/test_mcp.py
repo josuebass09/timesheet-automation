@@ -9,8 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skill" / "scripts"))
-import mcp_server  # noqa: E402
+sys.path.insert(0, str(ROOT))
+import server as mcp_server  # noqa: E402
 import timesheet  # noqa: E402
 from test_flow import NOTE, FlowBase  # noqa: E402
 
@@ -51,6 +51,50 @@ class ServerTest(FlowBase):
         self.assertIn("required", bad["content"][0]["text"])
 
 
+class ServerExtrasTest(FlowBase):
+    def server(self):
+        return mcp_server.Server(self.cfg, self.flow())
+
+    def test_prompts(self):
+        s = self.server()
+        names = [p["name"] for p in s.handle({"jsonrpc": "2.0", "id": 1, "method": "prompts/list"})["result"]["prompts"]]
+        self.assertEqual(names, ["daily_note"])
+        got = s.handle({"jsonrpc": "2.0", "id": 2, "method": "prompts/get",
+                        "params": {"name": "daily_note", "arguments": {"date": "2026-12-02"}}})["result"]
+        text = got["messages"][0]["content"]["text"]
+        self.assertIn("timesheet_digest", text)
+        self.assertIn("2026-12-02", text)
+        bad = s.handle({"jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": {"name": "nope"}})
+        self.assertEqual(bad["error"]["code"], -32602)
+
+    def test_status_reports_missing_setup_without_secrets(self):
+        cfg = dict(self.cfg, FB_SERVICE_GENERAL_ID="")
+        flow = self.flow()
+        flow.client.store = mcp_server.fb.FileStore(Path(self.tmp.name) / "none.json")
+        st = mcp_server.Server(cfg, flow).status()
+        self.assertFalse(st["ready"])
+        self.assertFalse(st["freshbooks_authorized"])
+        self.assertEqual(st["missing_config"], ["FB_SERVICE_GENERAL_ID"])
+        self.assertEqual(st["standup_note"], "Acme Standup")
+        self.assertEqual(len(st["next_steps"]), 2)
+        self.assertNotIn("sec", json.dumps(st).replace("seconds", ""))
+
+    def test_digest_tool(self):
+        projects = Path(self.tmp.name) / "projects" / "-work"
+        projects.mkdir(parents=True)
+        from datetime import datetime
+        stamp = datetime(2026, 12, 2, 10, 0).astimezone().isoformat()
+        (projects / "s.jsonl").write_text(json.dumps({"type": "user", "sessionId": "s", "timestamp": stamp,
+                                                      "cwd": "/work", "message": {"content": "review PR 9"}}) + "\n")
+        self.cfg["TIMESHEET_PROJECTS_DIR"] = str(Path(self.tmp.name) / "projects")
+        with mock.patch.dict(os.environ, {"TIMESHEET_CONFIG": str(Path(self.tmp.name) / "none.env")}):
+            out = json.loads(self.server().tool("timesheet_digest", {"date": "2026-12-02"}))
+            empty = self.server().tool("timesheet_digest", {"date": "2026-12-03"})
+        self.assertIn("Tickets:", out["instructions"])
+        self.assertEqual(out["activity"]["sessions"][0]["prompts"], ["review PR 9"])
+        self.assertIn("No Claude Code sessions", empty)
+
+
 class StdioSmokeTest(unittest.TestCase):
     def test_stdio_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,10 +105,10 @@ class StdioSmokeTest(unittest.TestCase):
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                 {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "timesheet_pending"}},
             ]
-            res = subprocess.run([sys.executable, str(ROOT / "skill" / "scripts" / "mcp_server.py")],
+            res = subprocess.run([sys.executable, str(ROOT / "server.py")],
                                  input="\n".join(json.dumps(m) for m in msgs) + "\n",
                                  capture_output=True, text=True, env=env, timeout=30)
-        replies = [json.loads(l) for l in res.stdout.splitlines()]
+        replies = [json.loads(line) for line in res.stdout.splitlines()]
         self.assertEqual([r["id"] for r in replies], [1, 2, 3])
         self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "timesheet")
         self.assertEqual(replies[2]["result"]["content"][0]["text"], "No pending drafts.")

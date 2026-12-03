@@ -17,7 +17,7 @@ Research: Postgres SKIP LOCKED vs advisory locks
 ## Cómo funciona
 
 1. Un agente de launchd lo ejecuta de lunes a viernes a las 17:30.
-2. Claude Code lee las sesiones del día y genera la nota, que se guarda como borrador pendiente.
+2. Se arma un resumen de las sesiones de Claude Code del día y `claude -p` escribe la nota a partir de él. La nota se guarda como borrador pendiente. Si ese día no hubo sesiones, no se llama a Claude.
 3. Un diálogo muestra la nota editable:
    - **Publish**: crea las dos entradas en FreshBooks.
    - **Later**: el borrador sigue pendiente. Pasa lo mismo si nadie responde antes de `CONFIRM_TIMEOUT`.
@@ -38,8 +38,8 @@ Ninguna ruta publica sin **Publish**: ni el agente programado, ni la skill, ni e
 ```bash
 git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-automation
 cd ~/timesheet-automation && ./install.sh     # skill + config + MCP + launchd; pregunta el nombre del standup
-python3 skill/scripts/freshbooks.py auth      # una sola vez (OAuth)
-python3 skill/scripts/freshbooks.py discover  # muestra los ids para ~/.config/timesheet/config.env
+python3 mcp/freshbooks.py auth                # una sola vez (OAuth)
+python3 mcp/freshbooks.py discover            # muestra los ids para ~/.config/timesheet/config.env
 ./run.sh draft                                # muestra la nota y el payload, sin publicar
 ```
 
@@ -61,13 +61,7 @@ python3 skill/scripts/freshbooks.py discover  # muestra los ids para ~/.config/t
 
 ## MCP `timesheet`
 
-`install.sh` lo registra en Claude Code con `claude mcp add -s user timesheet`. Corre en local, usa solo la librería estándar de Python y no envía datos a terceros. Herramientas:
-
-- `timesheet_hours`: horas por día y días faltantes ("¿cuántas horas llevo esta semana?")
-- `timesheet_entries`: entradas de un día
-- `timesheet_pending`: borradores que esperan confirmación
-- `timesheet_submit`: manda una nota a confirmación; publica solo con Publish
-- `timesheet_undo`: borra las entradas que creó la herramienta ese día
+El núcleo del proyecto es un servidor MCP en `mcp/`. Funciona por su cuenta en cualquier cliente MCP (Claude Code, Claude Desktop…) y `install.sh` lo registra en Claude Code. Herramientas, prompt y uso sin el resto del repo: [mcp/README.md](mcp/README.md).
 
 ## Configuración
 
@@ -86,7 +80,7 @@ Todo vive en `~/.config/timesheet/config.env`, que no forma parte del repo. Ver 
 
 Otros ajustes:
 - Feriados y vacaciones: una fecha por línea en `holidays.txt`.
-- Estilo de la nota: `skill/style.md`; conviene poner ahí ejemplos propios.
+- Reglas de la nota: `mcp/note_format.md`. Ejemplos de estilo: `~/.config/timesheet/style.md` (`install.sh` lo crea a partir de `mcp/style.example.md`); conviene poner ahí notas propias.
 - Horario de ejecución: `launchd/*.plist` (vuelve a correr `./install.sh` después de cambiarlo).
 - Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
 - Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
@@ -99,5 +93,5 @@ Otros ajustes:
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s mcp/tests
 ```

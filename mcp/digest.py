@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -31,7 +30,8 @@ import ts_config
 PROMPT_MAX_CHARS = 300
 PROMPTS_PER_SESSION = 10
 ACTIVE_GAP_MINUTES = 15
-SKILL_NAME = "timesheet"
+SELF_NAME = "timesheet"
+MARKER = "[timesheet-automation]"  # first words of the scheduled flow's prompt (notes.MARKER)
 
 TICKET_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,9})-(\d{1,6})\b")
 TICKET_STOPLIST = {
@@ -139,7 +139,6 @@ class Session:
         self.tools: Counter = Counter()
         self.mcp: Counter = Counter()
         self.skills: set[str] = set()
-        self.is_timesheet_run = False
 
     def add_pr(self, ref: str, action: str) -> None:
         self.prs.setdefault(ref, set()).add(action)
@@ -190,9 +189,31 @@ class Session:
         return out
 
 
+def is_self_prompt(raw: str) -> bool:
+    """Prompts that ask for the timesheet itself are not work to report."""
+    text = raw.lstrip()
+    if MARKER in raw or text.startswith(f"/{SELF_NAME}"):
+        return True
+    return any(SELF_NAME in cmd for cmd in COMMAND_RE.findall(raw))
+
+
+def is_self_tool(name: str, inp: dict) -> bool:
+    server = mcp_server(name) or ""
+    if SELF_NAME in server:
+        return True
+    if name == "Skill" and SELF_NAME in str(inp.get("skill", "")):
+        return True
+    if name == "Bash":
+        cmd = str(inp.get("command", ""))
+        return any(f"{script}.py" in cmd for script in ("timesheet", "digest", "freshbooks"))
+    return False
+
+
 def process_tool_use(sess: Session, block: dict, allowed: set[str] | None) -> None:
     name = block.get("name") or ""
     inp = block.get("input") or {}
+    if is_self_tool(name, inp):
+        return
     server = mcp_server(name)
     if not server:
         sess.tools[name] += 1
@@ -220,8 +241,6 @@ def process_tool_use(sess: Session, block: dict, allowed: set[str] | None) -> No
         skill = str(inp.get("skill", ""))
         if skill:
             sess.skills.add(skill)
-            if skill.split(":")[-1] == SKILL_NAME:
-                sess.is_timesheet_run = True
     elif name == "Agent" and inp.get("subagent_type"):
         sess.tools[f"Agent:{inp['subagent_type']}"] += 1
 
@@ -233,6 +252,10 @@ def iter_records(path: Path):
                 yield json.loads(line)
             except json.JSONDecodeError:
                 continue
+
+
+def projects_dir(cfg: dict) -> Path:
+    return Path(cfg.get("TIMESHEET_PROJECTS_DIR") or Path.home() / ".claude" / "projects")
 
 
 def build_digest(target: date, projects_dir: Path) -> dict:
@@ -264,12 +287,9 @@ def build_digest(target: date, projects_dir: Path) -> dict:
 
             raw = human_prompt(rec)
             if raw is not None:
-                if raw.lstrip().startswith(f"/{SKILL_NAME}"):
-                    sess.is_timesheet_run = True
-                for cmd in COMMAND_RE.findall(raw):
-                    sess.commands.append(cmd)
-                    if cmd.split(":")[-1] == SKILL_NAME:
-                        sess.is_timesheet_run = True
+                if is_self_prompt(raw):
+                    continue
+                sess.commands.extend(COMMAND_RE.findall(raw))
                 sess.tickets |= find_tickets(raw, allowed)
                 for owner, repo, num in PR_URL_RE.findall(raw):
                     sess.add_pr(f"{repo}#{num}", "referenced")
@@ -283,8 +303,7 @@ def build_digest(target: date, projects_dir: Path) -> dict:
 
     kept = [
         s for s in sessions.values()
-        if not s.is_timesheet_run
-        and (s.prompts or s.prs or s.tickets)
+        if (s.prompts or s.prs)  # a ticket in the branch name alone is not activity
         and not any(e in s.cwd for e in excludes)
     ]
     kept.sort(key=lambda s: min(s.timestamps))
@@ -305,7 +324,7 @@ def build_digest(target: date, projects_dir: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", default=date.today().isoformat(), help="YYYY-MM-DD (local), default today")
-    ap.add_argument("--projects-dir", default=ts_config.load_config().get("TIMESHEET_PROJECTS_DIR") or str(Path.home() / ".claude" / "projects"))
+    ap.add_argument("--projects-dir", default=str(projects_dir(ts_config.load_config())))
     args = ap.parse_args(argv)
     try:
         target = date.fromisoformat(args.date)

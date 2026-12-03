@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import freshbooks as fb  # noqa: E402
 
 STANDUP = "Acme Standup"

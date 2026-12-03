@@ -5,10 +5,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+MCP_DIR = Path(__file__).resolve().parents[1]
+ROOT = MCP_DIR.parent
+sys.path.insert(0, str(MCP_DIR))
 import parse_note  # noqa: E402
 
 
@@ -39,12 +41,19 @@ class RunShTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         fake = self.dir / "claude"
-        fake.write_text("#!/bin/bash\necho \"$@\" >> \"$(dirname \"$0\")/calls.txt\"\n"
-                        "cat \"$(dirname \"$0\")/answer.json\"\n")
+        fake.write_text("#!/bin/bash\nd=\"$(dirname \"$0\")\"\necho \"$@\" >> \"$d/calls.txt\"\n"
+                        "cat > \"$d/prompt.txt\"\ncat \"$d/answer.json\"\n")
         fake.chmod(0o755)
         (self.dir / "config.env").write_text(f'CLAUDE_BIN={fake}\nSTANDUP_NOTE="Acme Standup"\nBACKFILL_DAYS=0\n')
         (self.dir / "holidays.txt").write_text("# test\n2026-12-25\n")
+        projects = self.dir / "projects" / "-work-api"
+        projects.mkdir(parents=True)
+        stamp = datetime(2026, 11, 30, 10, 0).astimezone().isoformat()
+        (projects / "s1.jsonl").write_text(json.dumps({
+            "type": "user", "sessionId": "s1", "timestamp": stamp, "cwd": "/work/api",
+            "message": {"role": "user", "content": "fix the flaky retry test in PROJ-3"}}) + "\n")
         self.env = dict(os.environ, TIMESHEET_CONFIG=str(self.dir / "config.env"),
+                        TIMESHEET_PROJECTS_DIR=str(self.dir / "projects"),
                         TIMESHEET_HOME=str(self.dir), TIMESHEET_LOG=str(self.dir / "log.txt"),
                         TIMESHEET_HOLIDAYS=str(self.dir / "holidays.txt"), TMPDIR=str(self.dir))
 
@@ -64,7 +73,17 @@ class RunShTest(unittest.TestCase):
         self.assertEqual([e["duration"] for e in payload["entries"]], [1800, 27000])
         self.assertEqual(payload["entries"][0]["note"], "Acme Standup")  # from config.env
         self.assertEqual(payload["entries"][1]["note"], "Tickets: PROJ-3 fix\nPR reviews: #12")
-        self.assertIn("/timesheet 2026-11-30", (self.dir / "calls.txt").read_text())
+        self.assertIn("-p", (self.dir / "calls.txt").read_text())
+        prompt = (self.dir / "prompt.txt").read_text()
+        self.assertTrue(prompt.startswith("[timesheet-automation]"))
+        self.assertIn("fix the flaky retry test in PROJ-3", prompt)
+        self.assertIn("Tickets:", prompt)  # note_format instructions
+
+    def test_day_without_sessions_skips_without_calling_claude(self):
+        res = self.run_sh("draft", "2026-12-01")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("no Claude Code sessions", res.stderr)
+        self.assertFalse((self.dir / "calls.txt").exists())
 
     def test_weekend_and_holiday_skip_without_calling_claude(self):
         for day in ("2026-11-29", "2026-12-25"):

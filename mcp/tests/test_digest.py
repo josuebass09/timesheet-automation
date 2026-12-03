@@ -7,7 +7,7 @@ from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skill" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import digest  # noqa: E402
 
 DAY = date(2026, 11, 30)
@@ -74,14 +74,32 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(s["active_minutes"], 10)
         self.assertNotIn("mcp__atlassian__getJiraIssue", s["tools"])
 
-    def test_excludes_timesheet_runs_and_excluded_folders(self):
+    def test_timesheet_only_sessions_and_excluded_folders_are_dropped(self):
         self.write("ts", [user("ts", ts(17, 30), "/timesheet 2026-11-30")])
-        self.write("sk", [user("sk", ts(17, 31), "do my hours"),
-                          tool("sk", ts(17, 32), "Skill", {"skill": "timesheet"})])
+        self.write("hl", [user("hl", ts(17, 31), "[timesheet-automation] Write the note... PROJ-777 #12")])
+        self.write("mc", [user("mc", ts(17, 32), "<command-name>/mcp__timesheet__daily_note</command-name>")])
         (self.root / "-Users-me-personal").mkdir()
         self.write("p", [dict(user("p", ts(12), "play music"), cwd="/Users/me/personal/game")],
                    folder="-Users-me-personal")
-        self.assertEqual(self.build(TIMESHEET_EXCLUDE="personal")["session_count"], 0)
+        d = self.build(TIMESHEET_EXCLUDE="personal")
+        self.assertEqual(d["session_count"], 0)
+        self.assertNotIn("PROJ-777", d["tickets"])
+
+    def test_work_session_keeps_work_but_not_timesheet_requests(self):
+        self.write("s", [
+            user("s", ts(9), "implement the retry policy"),
+            user("s", ts(17), "/timesheet"),
+            tool("s", ts(17, 1), "Skill", {"skill": "timesheet"}),
+            tool("s", ts(17, 2), "mcp__timesheet__timesheet_digest", {"date": "2026-11-30"}),
+            tool("s", ts(17, 3), "mcp__plugin_timesheet_timesheet__timesheet_submit", {"note": "PROJ-5"}),
+            tool("s", ts(17, 4), "Bash", {"command": "python3 mcp/digest.py --date 2026-11-30"}),
+        ])
+        s = self.build()["sessions"][0]
+        self.assertEqual(s["prompts"], ["implement the retry policy"])
+        self.assertNotIn("skills", s)
+        self.assertNotIn("mcp_servers", s)
+        self.assertNotIn("Bash", s.get("tools", {}))
+        self.assertNotIn("PROJ-5", s.get("tickets", []))
 
     def test_ticket_filters(self):
         self.write("s", [user("s", ts(9), "UTF-8 issue, see PLAT-7 and PROJ-3, license OFL-1")])

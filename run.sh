@@ -15,7 +15,7 @@ CONFIG="${TIMESHEET_CONFIG:-$HOME/.config/timesheet/config.env}"
 export TIMESHEET_CONFIG="$CONFIG"
 
 case "${1:-}" in
-  "")                                   exec python3 "$ROOT/skill/scripts/timesheet.py" run ;;
-  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) exec python3 "$ROOT/skill/scripts/timesheet.py" run "$1" ;;
-  *)                                    exec python3 "$ROOT/skill/scripts/timesheet.py" "$@" ;;
+  "")                                   exec python3 "$ROOT/mcp/timesheet.py" run ;;
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) exec python3 "$ROOT/mcp/timesheet.py" run "$1" ;;
+  *)                                    exec python3 "$ROOT/mcp/timesheet.py" "$@" ;;
 esac

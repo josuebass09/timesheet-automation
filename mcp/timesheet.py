@@ -17,14 +17,15 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
-import os
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import confirm
+import digest
 import freshbooks as fb
+import notes
 import parse_note
 import ts_config
 
@@ -94,16 +95,21 @@ def list_pending() -> list:
 # ── Note generation ───────────────────────────────────────────────────────────
 
 def generate_note(cfg: dict, day: date) -> dict:
-    """Run the /timesheet skill headless and return {"note", "skip", "reason"}."""
+    """Build the activity digest and ask `claude -p` for the note.
+
+    Returns {"note", "skip", "reason"}. Days without Claude Code sessions are
+    skipped without calling Claude. The prompt goes through stdin, never argv.
+    """
+    activity = digest.build_digest(day, digest.projects_dir(cfg))
+    if not activity["sessions"]:
+        return {"note": "", "skip": True, "reason": "no Claude Code sessions that day"}
     claude = cfg.get("CLAUDE_BIN") or "claude"
-    cmd = [claude, "-p", f"/timesheet {day}", "--output-format", "json"]
+    cmd = [claude, "-p", "--output-format", "json"]
     if cfg.get("CLAUDE_MODEL"):
         cmd += ["--model", cfg["CLAUDE_MODEL"]]
-    cmd += ["--allowedTools", "Bash(python3:*)", "Read"]
-    env = dict(os.environ, **{k: v for k, v in cfg.items() if k.startswith("TIMESHEET_") and v})
     try:
-        res = subprocess.run(cmd, cwd=str(Path.home()), env=env, capture_output=True, text=True,
-                             timeout=600, stdin=subprocess.DEVNULL)
+        res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity),
+                             capture_output=True, text=True, timeout=600)
     except FileNotFoundError:
         raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
     except subprocess.TimeoutExpired:
