@@ -30,21 +30,21 @@ Research: Postgres SKIP LOCKED vs advisory locks
 - Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
 - Solo ve el trabajo hecho en Claude Code en esa computadora.
 
-En Windows, sigue [Windows paso a paso](#windows-paso-a-paso), que tiene los mismos pasos con los comandos de PowerShell.
+Los pasos 1 a 7 sirven para los tres sistemas. Para ver los comandos exactos de cada uno, sigue [Linux paso a paso](#linux-paso-a-paso) o [Windows paso a paso](#windows-paso-a-paso).
 
 ### 1. Requisitos
 
 - Claude Code con sesión iniciada.
 - Python 3.9 o superior. No usa dependencias externas.
 - Una cuenta de FreshBooks que pueda crear una app de API.
-- En Linux, `zenity` para el diálogo de confirmación. Sin él, la confirmación se hace en la terminal.
+- En Linux, un escritorio con systemd, `zenity` para el diálogo de confirmación y `notify-send` para los avisos. Sin `zenity`, los borradores quedan pendientes y se confirman con `/freshbooks-timesheet:confirm` o en la terminal.
 
 Para comprobarlo, en una terminal:
 
 | Sistema | Comando | Si falta Python |
 |---|---|---|
 | macOS | `python3 --version` | `xcode-select --install` |
-| Linux | `python3 --version` | El gestor de paquetes de tu distribución (`sudo apt install python3 zenity`) |
+| Linux | `python3 --version` | El gestor de paquetes de tu distribución; ver [Linux paso a paso](#linux-paso-a-paso) |
 | Windows | `py --version` | Instalador de [python.org](https://www.python.org/downloads/) o `winget install Python.Python.3.12` |
 
 ### 2. Instala el plugin
@@ -108,7 +108,7 @@ Vuelve a Claude Code y dile que ya terminaste la autorización. `/freshbooks-tim
    | Sistema | Comando |
    |---|---|
    | macOS | `launchctl kickstart -k gui/$(id -u)/com.timesheet-automation` |
-   | Linux | `systemctl --user start timesheet-automation.service` |
+   | Linux | `systemctl --user start --no-block timesheet-automation.service` |
    | Windows (PowerShell) | `Start-ScheduledTask -TaskName timesheet-automation` |
 
 3. Aparece el diálogo de confirmación. Presiona **Later** para probar sin publicar, o **Publish** para registrar el día de verdad. Si publicaste por error, lo deshaces con `/freshbooks-timesheet:undo FECHA`.
@@ -121,6 +121,71 @@ En la carpeta de configuración:
 - `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
 - `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `config.env`: duraciones, horarios, idioma y filtros. Ver [Configuración](#configuración).
+
+### Linux paso a paso
+
+Los mismos pasos 1 a 7, con los comandos para Linux. Necesita un escritorio (GNOME, KDE, Cinnamon, etc.) con systemd. La carpeta de configuración es `~/.config/timesheet`.
+
+1. **Instala Python 3.9 o superior, `zenity` y `notify-send`:**
+
+   ```bash
+   sudo apt install python3 zenity libnotify-bin   # Debian, Ubuntu, Linux Mint
+   sudo dnf install python3 zenity libnotify       # Fedora
+   sudo pacman -S python zenity libnotify          # Arch
+   ```
+
+   Comprueba `python3 --version` y `claude --version`. Ubuntu 20.04 trae Python 3.8, que no sirve.
+
+2. **Instala el plugin** en Claude Code:
+
+   ```
+   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
+   ```
+
+   Cuando pida **Python command**, deja `python3`.
+
+3. **Ejecuta `/freshbooks-timesheet:setup`** con Claude Code abierto en una terminal de tu escritorio, no por SSH. El setup copia al timer las variables de tu sesión gráfica (`DISPLAY`, `WAYLAND_DISPLAY`, etc.), y sin ellas el diálogo no puede abrirse. Crea `~/.config/timesheet` y el timer de systemd de usuario `timesheet-automation.timer`, de lunes a viernes a las 17:30. Si el setup muestra avisos `•` sobre `zenity`, `notify-send` o la sesión gráfica, resuélvelos y vuelve a ejecutarlo. Para comprobar el timer:
+
+   ```bash
+   systemctl --user list-timers timesheet-automation.timer
+   ```
+
+4. **Autoriza FreshBooks.** Crea la app como en el [paso 4](#4-crea-la-app-de-freshbooks-y-autorízala). Luego, en una terminal, ejecuta el comando `auth` que te da el setup:
+
+   ```bash
+   "/usr/bin/python3" "/home/<usuario>/.claude/plugins/cache/.../mcp/freshbooks.py" auth
+   ```
+
+   - El *Client Secret* no se ve al pegarlo (Ctrl+Shift+V en la mayoría de las terminales); es normal.
+   - El navegador falla al abrir `https://localhost/callback`. Copia esa URL completa y pégala en la terminal.
+   - Los tokens quedan en `~/.config/timesheet/tokens.json`, con permisos 600. No están cifrados: los protege tu usuario de Linux, así que conviene tener el disco cifrado.
+
+5. **Elige negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste; el setup ejecuta `discover` y guarda tu elección.
+
+6. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota sin publicar. Para lanzar el timer ahora:
+
+   ```bash
+   systemctl --user start --no-block timesheet-automation.service
+   ```
+
+   Se abre una ventana de `zenity` con la nota y los botones **Publish**, **Later** y **Skip**. Si no aparece, revisa el log:
+
+   ```bash
+   tail -n 20 ~/.local/state/timesheet.log
+   journalctl --user -u timesheet-automation.service -n 20
+   ```
+
+7. **Personaliza** `style.md`, `holidays.txt` y `config.env` en `~/.config/timesheet`:
+
+   ```bash
+   nano ~/.config/timesheet/config.env
+   ```
+
+Cómo se comporta en Linux:
+- El timer de usuario corre mientras tu sesión está abierta. Si la computadora estaba apagada o suspendida a las 17:30, corre en cuanto vuelves a iniciar sesión.
+- Sin `zenity` o sin escritorio, la ejecución no puede preguntar y deja el borrador pendiente. Claude Code te lo recuerda; confírmalo con `/freshbooks-timesheet:confirm` o con `python3 ~/.config/timesheet/run.py confirm` en la terminal.
+- Si cambias de escritorio, o de X11 a Wayland, vuelve a ejecutar `/freshbooks-timesheet:setup` para actualizar las variables de sesión del timer.
+- Sin systemd (algunas distribuciones, contenedores o WSL sin systemd activado), el setup no instala el timer y muestra una línea para cron en su lugar. Desde cron no se abre el diálogo, así que los borradores se confirman con `/freshbooks-timesheet:confirm`.
 
 ### Windows paso a paso
 
@@ -270,7 +335,7 @@ Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria 
 | Sistema | Diálogo de confirmación | Avisos |
 |---|---|---|
 | macOS | AppleScript (`osascript`) | Centro de notificaciones |
-| Linux | `zenity`, o la terminal si no hay escritorio | `notify-send` |
+| Linux | `zenity`; sin él, el borrador queda pendiente para `/freshbooks-timesheet:confirm` o la terminal | `notify-send` |
 | Windows | Ventana de Windows Forms (PowerShell) | Globo de notificación |
 
 ### Tests
@@ -282,7 +347,7 @@ claude plugin validate .
 
 ### Si algo falla
 
-- Logs: ver [Configuración](#configuración). En macOS, launchd además escribe en `~/Library/Logs/timesheet.launchd.log`.
+- Logs: ver [Configuración](#configuración). En macOS, launchd además escribe en `~/Library/Logs/timesheet.launchd.log`; en Linux, systemd guarda la salida en `journalctl --user -u timesheet-automation.service`.
 - Estado de la configuración: pregúntale a Claude "¿está listo el timesheet?"; usa `timesheet_status` y te dice qué falta.
 - Estado de la ejecución diaria:
 
@@ -293,6 +358,7 @@ claude plugin validate .
   | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` |
 
 - Si el MCP no arranca en Windows, revisa que la opción **Python command** sea `py` o `python` en `/config`.
+- Si en Linux el diálogo no aparece pero el log dice que el borrador quedó pendiente, falta `zenity` o el timer no tiene las variables de tu sesión gráfica: vuelve a ejecutar `/freshbooks-timesheet:setup` desde una terminal de tu escritorio.
 
 ### Desinstalar
 
@@ -300,8 +366,8 @@ claude plugin validate .
 
    | Sistema | Comandos |
    |---|---|
-   | macOS | `launchctl bootout gui/$(id -u)/com.timesheet-automation`<br>`rm ~/Library/LaunchAgents/com.timesheet-automation.plist`<br>`security delete-generic-password -s timesheet-freshbooks`<br>`rm -rf ~/.config/timesheet` |
-   | Linux | `systemctl --user disable --now timesheet-automation.timer`<br>`rm ~/.config/systemd/user/timesheet-automation.*`<br>`rm -rf ~/.config/timesheet` |
+   | macOS | `launchctl bootout gui/$(id -u)/com.timesheet-automation`<br>`rm ~/Library/LaunchAgents/com.timesheet-automation.plist`<br>`security delete-generic-password -s timesheet-freshbooks`<br>`rm -rf ~/.config/timesheet ~/Library/Logs/timesheet*.log` |
+   | Linux | `systemctl --user disable --now timesheet-automation.timer`<br>`rm ~/.config/systemd/user/timesheet-automation.*`<br>`systemctl --user daemon-reload`<br>`rm -rf ~/.config/timesheet ~/.local/state/timesheet.log` |
    | Windows (PowerShell) | `Unregister-ScheduledTask -TaskName timesheet-automation -Confirm:$false`<br>`Remove-Item -Recurse "$env:APPDATA\timesheet"` |
 
 2. En Claude Code: `/plugin uninstall freshbooks-timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado. Con el repo clonado también puedes quitar la ejecución diaria con `python3 scripts/setup.py --uninstall`.

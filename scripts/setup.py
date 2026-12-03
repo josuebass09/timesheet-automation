@@ -18,6 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 9):
+    sys.exit(f"✗ Python 3.9 or later is required; this is {sys.version.split()[0]}.")
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "mcp"))
 
@@ -46,6 +49,23 @@ def set_config_value(path: Path, key: str, value: str) -> None:
 def protected_mac_folder(path: Path) -> bool:
     home = Path.home()
     return any(str(path).startswith(str(home / d)) for d in ("Documents", "Desktop", "Downloads"))
+
+
+def linux_warnings() -> list:
+    """What the daily run on Linux needs to show its dialog and notifications."""
+    if not sys.platform.startswith("linux"):
+        return []
+    warnings = []
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        warnings.append("no graphical session in this shell (DISPLAY/WAYLAND_DISPLAY unset). Run setup from "
+                        "a terminal on your desktop so the daily run can open the dialog.")
+    if not shutil.which("zenity"):
+        warnings.append("zenity not found: the daily run cannot open the dialog and leaves drafts pending "
+                        "for /freshbooks-timesheet:confirm. Install it, e.g. sudo apt install zenity")
+    if not shutil.which("notify-send"):
+        warnings.append("notify-send not found: no desktop notifications. Install it, e.g. "
+                        "sudo apt install libnotify-bin")
+    return warnings
 
 
 def setup(args) -> int:
@@ -106,7 +126,11 @@ def setup(args) -> int:
         except Exception as err:
             say(f"✗ could not install the schedule: {err}")
 
-    py = f'"{sys.executable}"'
+    for warning in linux_warnings():
+        say(f"• {warning}")
+
+    # PowerShell needs the call operator to run a quoted executable path.
+    py = ("& " if ts_config.IS_WINDOWS else "") + f'"{sys.executable}"'
     say(f"""
 Next steps:
   1. {py} "{ROOT / 'mcp' / 'freshbooks.py'}" auth        (once, in a terminal)

@@ -116,6 +116,17 @@ class SchedulerBuildersTest(unittest.TestCase):
         self.assertIn("OnCalendar=Mon..Fri *-*-* 08:05:00", timer)
         self.assertIn("Persistent=true", timer)
 
+    def test_systemd_failure_removes_units_and_suggests_cron(self):
+        failure = RuntimeError("systemctl --user daemon-reload failed: no bus")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}), \
+                mock.patch.object(scheduler, "dry_run", return_value=False), \
+                mock.patch.object(scheduler.shutil, "which", return_value="/usr/bin/systemctl"), \
+                mock.patch.object(scheduler, "_run", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, r"no bus\. Add a cron entry instead: 30 17 \* \* 1-5 "):
+                scheduler._install_linux("/usr/bin/python3", Path(tmp) / "run.py", "17:30")
+            self.assertEqual(list(scheduler.unit_dir().glob("timesheet-automation.*")), [])
+            self.assertFalse(scheduler.is_installed() if sys.platform.startswith("linux") else False)
+
     def test_windows_scripts_take_values_from_env(self):
         self.assertIn("$env:TS_PY", scheduler.WINDOWS_INSTALL)
         self.assertIn("-StartWhenAvailable", scheduler.WINDOWS_INSTALL)

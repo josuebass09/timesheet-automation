@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -126,17 +127,23 @@ def _install_linux(python: str, run_py: Path, at: str) -> str:
     env = {k: os.environ[k] for k in SESSION_ENV if os.environ.get(k)}
     env["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
     service, timer = systemd_units(python, run_py, at, env)
+    hh, mm = _split(at)
+    cron = f"Add a cron entry instead: {mm} {hh} * * 1-5 {shlex.quote(python)} {shlex.quote(str(run_py))}"
+    if not dry_run() and not shutil.which("systemctl"):
+        raise RuntimeError(f"systemctl not found. {cron}")
     d = unit_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{NAME}.service").write_text(service, encoding="utf-8")
-    (d / f"{NAME}.timer").write_text(timer, encoding="utf-8")
-    if not dry_run() and not shutil.which("systemctl"):
-        hh, mm = _split(at)
-        raise RuntimeError(f"systemctl not found. Add a cron entry instead: "
-                           f"{mm} {hh} * * 1-5 {python} {run_py}")
-    _run(["systemctl", "--user", "daemon-reload"])
-    _run(["systemctl", "--user", "enable", "--now", f"{NAME}.timer"])
-    return f"systemd user timer {d / (NAME + '.timer')}"
+    units = [d / f"{NAME}.service", d / f"{NAME}.timer"]
+    units[0].write_text(service, encoding="utf-8")
+    units[1].write_text(timer, encoding="utf-8")
+    try:
+        _run(["systemctl", "--user", "daemon-reload"])
+        _run(["systemctl", "--user", "enable", "--now", f"{NAME}.timer"])
+    except RuntimeError as err:  # e.g. no user systemd instance (containers, WSL without systemd)
+        for unit in units:
+            unit.unlink(missing_ok=True)
+        raise RuntimeError(f"{err}. {cron}") from err
+    return f"systemd user timer {units[1]}"
 
 
 def _uninstall_linux() -> str:
