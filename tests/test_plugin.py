@@ -19,7 +19,7 @@ class ManifestTest(unittest.TestCase):
     def test_names_match_and_paths_exist(self):
         plugin = load(".claude-plugin/plugin.json")
         market = load(".claude-plugin/marketplace.json")
-        self.assertEqual(plugin["name"], "timesheet")
+        self.assertEqual(plugin["name"], "freshbooks-timesheet")
         self.assertEqual([p["name"] for p in market["plugins"]], [plugin["name"]])
         self.assertEqual(market["plugins"][0]["source"], "./")
         server = load(".mcp.json")["mcpServers"]["timesheet"]
@@ -70,7 +70,7 @@ class HookTest(unittest.TestCase):
         (self.home / "pending" / "2026-12-01.txt").write_text("Tickets: PROJ-1")
         out = json.loads(self.run_hook())
         self.assertIn("2026-12-01", out["systemMessage"])
-        self.assertIn("/timesheet:confirm", out["systemMessage"])
+        self.assertIn("/freshbooks-timesheet:confirm", out["systemMessage"])
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
         self.assertEqual(self.run_hook(TIMESHEET_HEADLESS="1"), "")
 

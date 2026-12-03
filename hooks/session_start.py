@@ -45,11 +45,11 @@ def main() -> int:
         days = ", ".join(d.isoformat() for d in pending)
         print(json.dumps({
             "systemMessage": f"Timesheet: {len(pending)} draft(s) waiting for confirmation ({days}). "
-                             "Run /timesheet:confirm.",
+                             "Run /freshbooks-timesheet:confirm.",
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": f"The timesheet plugin has drafts waiting for confirmation for {days}. "
-                                     "If the user brings up their timesheet or hours, offer /timesheet:confirm.",
+                                     "If the user brings up their timesheet or hours, offer /freshbooks-timesheet:confirm.",
             },
         }))
     return 0

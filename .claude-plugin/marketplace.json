@@ -6,9 +6,9 @@
   },
   "plugins": [
     {
-      "name": "timesheet",
+      "name": "freshbooks-timesheet",
       "source": "./",
-      "description": "Drafts your daily FreshBooks timesheet from your Claude Code sessions and posts it only after you confirm."
+      "description": "Unofficial FreshBooks integration for Claude Code on macOS: drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm."
     }
   ]
 }

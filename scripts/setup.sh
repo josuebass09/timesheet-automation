@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-time setup for the scheduled flow. Safe to run again.
 #
-#   scripts/setup.sh              plugin installs (/timesheet:setup runs this)
+#   scripts/setup.sh              plugin installs (/freshbooks-timesheet:setup runs this)
 #   scripts/setup.sh --with-mcp   git-clone installs: also registers the MCP server in Claude Code
 #
 # STANDUP_NOTE="Acme Standup" scripts/setup.sh   sets the standup entry name without a prompt.

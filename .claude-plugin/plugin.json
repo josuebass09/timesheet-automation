@@ -1,8 +1,8 @@
 {
-  "name": "timesheet",
-  "displayName": "Timesheet",
+  "name": "freshbooks-timesheet",
+  "displayName": "Timesheet for FreshBooks",
   "version": "1.0.0",
-  "description": "Drafts your daily FreshBooks timesheet from your Claude Code sessions and posts it only after you confirm.",
+  "description": "Unofficial FreshBooks integration for Claude Code on macOS: drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm.",
   "author": {
     "name": "josuebass09",
     "url": "https://github.com/josuebass09"

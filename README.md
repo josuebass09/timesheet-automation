@@ -4,6 +4,8 @@
 
 Plugin de Claude Code que registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
 
+No es un producto oficial de FreshBooks ni está afiliado a FreshBooks.
+
 Cada día crea dos entradas de tiempo:
 - **Standup**: la reunión diaria. Nombre en `STANDUP_NOTE` (por ejemplo "Acme Standup"), 30 min por defecto.
 - **General**: un resumen del trabajo del día, 7.5 h por defecto, escrito a partir de tus sesiones de Claude Code con una línea por categoría:
@@ -44,15 +46,15 @@ Si `python3` no existe, instala las herramientas de línea de comandos de Xcode 
 En Claude Code:
 
 ```
-/plugin install timesheet --marketplace josuebass09/timesheet-automation
+/plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
 ```
 
-Con versiones de Claude Code anteriores a la 2.1.275, hazlo en dos pasos: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install timesheet@timesheet-automation`. Si después los comandos `/timesheet:*` no aparecen, reinicia Claude Code.
+Con versiones de Claude Code anteriores a la 2.1.275, hazlo en dos pasos: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install freshbooks-timesheet@timesheet-automation`. Si después los comandos `/freshbooks-timesheet:*` no aparecen, reinicia Claude Code.
 
 ### 3. Ejecuta la configuración guiada
 
 ```
-/timesheet:setup
+/freshbooks-timesheet:setup
 ```
 
 Te pregunta el nombre de la entrada del standup (por ejemplo "Acme Standup") y luego:
@@ -78,18 +80,18 @@ Los tokens quedan en el Keychain, en el ítem `timesheet-freshbooks`.
 
 ### 5. Elige negocio, proyecto y servicios
 
-Vuelve a Claude Code y dile que ya terminaste la autorización. `/timesheet:setup` ejecuta `discover`, te muestra tus negocios, proyectos y servicios, y guarda en `config.env` los que elijas: el servicio para el standup y el servicio para General. Al final confirma con `timesheet_status` que todo está listo.
+Vuelve a Claude Code y dile que ya terminaste la autorización. `/freshbooks-timesheet:setup` ejecuta `discover`, te muestra tus negocios, proyectos y servicios, y guarda en `config.env` los que elijas: el servicio para el standup y el servicio para General. Al final confirma con `timesheet_status` que todo está listo.
 
 ### 6. Prueba
 
-1. `/timesheet:draft` muestra la nota de hoy sin publicar nada.
+1. `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada.
 2. Para lanzar la ejecución programada en este momento:
 
    ```bash
    launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
    ```
 
-3. Aparece el diálogo de confirmación. Presiona **Later** para probar sin publicar, o **Publish** para registrar el día de verdad. Si publicaste por error, lo deshaces con `/timesheet:undo FECHA`.
+3. Aparece el diálogo de confirmación. Presiona **Later** para probar sin publicar, o **Publish** para registrar el día de verdad. Si publicaste por error, lo deshaces con `/freshbooks-timesheet:undo FECHA`.
 
 La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que `osascript` controle *System Events*. Acéptalo; sin eso no aparecen el diálogo ni los avisos.
 
@@ -110,11 +112,11 @@ Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrec
 
 | Comando | Qué hace |
 |---|---|
-| `/timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
-| `/timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
-| `/timesheet:confirm` | Revisa y confirma los borradores pendientes |
-| `/timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
-| `/timesheet:setup` | Configuración inicial; se puede repetir |
+| `/freshbooks-timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
+| `/freshbooks-timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
+| `/freshbooks-timesheet:confirm` | Revisa y confirma los borradores pendientes |
+| `/freshbooks-timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
+| `/freshbooks-timesheet:setup` | Configuración inicial; se puede repetir |
 
 También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
 
@@ -140,7 +142,7 @@ Otros archivos:
 - `holidays.txt`: feriados y vacaciones, una fecha por línea.
 - Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
 - Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
-- Horario: `launchd/com.timesheet-automation.plist`. Después de cambiarlo, vuelve a correr `/timesheet:setup`.
+- Horario: `launchd/com.timesheet-automation.plist`. Después de cambiarlo, vuelve a correr `/freshbooks-timesheet:setup`.
 
 ### Alternativa: sin plugin (solo MCP)
 
@@ -153,7 +155,7 @@ git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-au
 
 Clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad de macOS impide que launchd ejecute scripts ahí.
 
-Después sigue los pasos 4 y 5. Sin el plugin no existe `/timesheet:setup`, así que en el paso 5 ejecuta `python3 ~/timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `~/.config/timesheet/config.env` a mano.
+Después sigue los pasos 4 y 5. Sin el plugin no existe `/freshbooks-timesheet:setup`, así que en el paso 5 ejecuta `python3 ~/timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `~/.config/timesheet/config.env` a mano.
 
 El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
 
@@ -175,7 +177,7 @@ El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README
 | Pieza | Rol |
 |---|---|
 | `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación. Ver [mcp/README.md](mcp/README.md) |
-| `skills/` | Los comandos `/timesheet:*` |
+| `skills/` | Los comandos `/freshbooks-timesheet:*` |
 | `hooks/` | Al iniciar una sesión, avisa de pendientes y mantiene `~/.config/timesheet/app` apuntando a la versión instalada |
 | `scripts/setup.sh` + `launchd/` | Config local y ejecución diaria (`~/.config/timesheet/app/run.sh`) |
 | `.claude-plugin/` | Manifiesto del plugin y marketplace |
@@ -205,7 +207,7 @@ security delete-generic-password -s timesheet-freshbooks
 rm -rf ~/.config/timesheet
 ```
 
-Y en Claude Code: `/plugin uninstall timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
+Y en Claude Code: `/plugin uninstall freshbooks-timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
 
 ## Licencia
 

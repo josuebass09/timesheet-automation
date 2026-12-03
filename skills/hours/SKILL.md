@@ -8,6 +8,6 @@ argument-hint: "[FROM] [TO]"
 
 1. Call `timesheet_hours`. Pass `from` and `to` (YYYY-MM-DD) when the user gives them; by default it covers the current week up to today.
 2. Show a compact table: date, weekday, hours, status. Then the total.
-3. For days with status `missing` or `partial`, offer `/timesheet:draft <date> post` to fill them.
+3. For days with status `missing` or `partial`, offer `/freshbooks-timesheet:draft <date> post` to fill them.
 
 If the tool fails, call `timesheet_status` and relay its `next_steps`.

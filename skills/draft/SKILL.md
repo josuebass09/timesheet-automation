@@ -13,4 +13,4 @@ Uses the `timesheet` MCP server bundled with this plugin.
 3. Show the note to the user.
 4. With the `post` argument, or when the user asks to submit, call `timesheet_submit` with the date and note. It opens a confirmation dialog; nothing is posted unless the user presses Publish. Report the result.
 
-If a tool fails, call `timesheet_status` and relay its `next_steps`. If setup is not done, suggest `/timesheet:setup`.
+If a tool fails, call `timesheet_status` and relay its `next_steps`. If setup is not done, suggest `/freshbooks-timesheet:setup`.

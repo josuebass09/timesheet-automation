@@ -38,4 +38,4 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
 
 6. **Personalize (optional).** Mention that `~/.config/timesheet/style.md` holds example notes the drafts imitate, and `~/.config/timesheet/holidays.txt` holds days off.
 
-7. **Try it.** Offer `/timesheet:draft` to preview today's note.
+7. **Try it.** Offer `/freshbooks-timesheet:draft` to preview today's note.

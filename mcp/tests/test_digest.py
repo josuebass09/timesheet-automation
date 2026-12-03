@@ -91,7 +91,8 @@ class DigestTest(unittest.TestCase):
             user("s", ts(17), "/timesheet"),
             tool("s", ts(17, 1), "Skill", {"skill": "timesheet"}),
             tool("s", ts(17, 2), "mcp__timesheet__timesheet_digest", {"date": "2026-11-30"}),
-            tool("s", ts(17, 3), "mcp__plugin_timesheet_timesheet__timesheet_submit", {"note": "PROJ-5"}),
+            tool("s", ts(17, 3), "mcp__plugin_freshbooks-timesheet_timesheet__timesheet_submit", {"note": "PROJ-5"}),
+            user("s", ts(17, 5), "<command-name>/freshbooks-timesheet:draft</command-name>"),
             tool("s", ts(17, 4), "Bash", {"command": "python3 mcp/digest.py --date 2026-11-30"}),
         ])
         s = self.build()["sessions"][0]
