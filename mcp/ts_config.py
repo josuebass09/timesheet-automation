@@ -1,19 +1,35 @@
-"""Shared configuration: config.env loading, paths, holidays and workday checks."""
+"""Shared configuration and platform helpers: paths, config.env, holidays, file locks."""
 from __future__ import annotations
 
+import contextlib
 import os
+import sys
 from datetime import date
 from pathlib import Path
 
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
 MCP_DIR = Path(__file__).resolve().parent
 ROOT = MCP_DIR.parent
-CONFIG_DIR = Path(os.environ.get("TIMESHEET_HOME", Path.home() / ".config" / "timesheet"))
+
+
+def default_config_dir() -> Path:
+    if os.environ.get("TIMESHEET_HOME"):
+        return Path(os.environ["TIMESHEET_HOME"])
+    if IS_WINDOWS:
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "timesheet"
+    return Path.home() / ".config" / "timesheet"
+
+
+CONFIG_DIR = default_config_dir()
 
 DEFAULTS = {
     "STANDUP_NOTE": "Daily Standup",
     "STANDUP_MINUTES": "30",
     "GENERAL_MINUTES": "450",
     "DAY_START": "09:00",
+    "SCHEDULE_TIME": "17:30",
     "FB_REDIRECT_URI": "https://localhost/callback",
     "TIMESHEET_LANG": "English",
     "BACKFILL_DAYS": "3",
@@ -21,7 +37,16 @@ DEFAULTS = {
     "CLAUDE_BIN": "",
     "CLAUDE_MODEL": "",
 }
-ENV_PREFIXES = ("FB_", "STANDUP_", "GENERAL_", "DAY_", "TIMESHEET_", "CLAUDE_", "BACKFILL_", "CONFIRM_")
+ENV_PREFIXES = ("FB_", "STANDUP_", "GENERAL_", "DAY_", "SCHEDULE_", "TIMESHEET_", "CLAUDE_", "BACKFILL_",
+                "CONFIRM_")
+
+
+def read_text(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8")
+
+
+def write_text(path: Path, text: str) -> None:
+    Path(path).write_text(text, encoding="utf-8")
 
 
 def config_path() -> Path:
@@ -33,7 +58,7 @@ def load_config() -> dict:
     cfg = dict(DEFAULTS)
     path = config_path()
     if path.exists():
-        for line in path.read_text().splitlines():
+        for line in read_text(path).splitlines():
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
@@ -45,6 +70,21 @@ def load_config() -> dict:
         if key.startswith(ENV_PREFIXES) and value:
             cfg[key] = value
     return cfg
+
+
+def claude_projects_dir() -> Path:
+    base = os.environ.get("CLAUDE_CONFIG_DIR")
+    return (Path(base) if base else Path.home() / ".claude") / "projects"
+
+
+def log_path(cfg: dict) -> Path:
+    if cfg.get("TIMESHEET_LOG"):
+        return Path(cfg["TIMESHEET_LOG"])
+    if IS_MACOS:
+        return Path.home() / "Library" / "Logs" / "timesheet.log"
+    if IS_WINDOWS:
+        return CONFIG_DIR / "timesheet.log"
+    return Path.home() / ".local" / "state" / "timesheet.log"
 
 
 def holidays_path(cfg: dict) -> Path:
@@ -59,7 +99,7 @@ def holidays(cfg: dict) -> set:
     if not path.exists():
         return set()
     out = set()
-    for line in path.read_text().splitlines():
+    for line in read_text(path).splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             try:
@@ -75,3 +115,60 @@ def is_workday(day: date, cfg: dict) -> bool:
 
 def expected_seconds(cfg: dict) -> int:
     return (int(cfg["STANDUP_MINUTES"]) + int(cfg["GENERAL_MINUTES"])) * 60
+
+
+# ── Cross-platform file locks ─────────────────────────────────────────────────
+
+def _lock(fh, blocking: bool) -> bool:
+    if IS_WINDOWS:
+        import msvcrt
+
+        fh.seek(0)
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            if blocking:
+                raise
+            return False
+    import fcntl
+
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return True
+    except BlockingIOError:
+        return False
+
+
+def _unlock(fh) -> None:
+    if IS_WINDOWS:
+        import msvcrt
+
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def file_lock(path: Path):
+    """Exclusive lock held for the duration of the block (waits for other holders)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+") as fh:
+        _lock(fh, blocking=True)
+        try:
+            yield
+        finally:
+            _unlock(fh)
+
+
+def try_lock(path: Path):
+    """Non-blocking lock for the whole process lifetime. Returns the open handle, or None if taken."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(path, "a+")
+    if _lock(fh, blocking=False):
+        return fh
+    fh.close()
+    return None

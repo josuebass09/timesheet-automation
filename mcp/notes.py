@@ -13,7 +13,7 @@ MARKER = "[timesheet-automation]"
 
 
 def note_format() -> str:
-    return (ts_config.MCP_DIR / "note_format.md").read_text()
+    return ts_config.read_text(ts_config.MCP_DIR / "note_format.md")
 
 
 def style_path():
@@ -22,7 +22,7 @@ def style_path():
 
 
 def instructions() -> str:
-    return note_format().rstrip() + "\n\n## Style examples\n\n" + style_path().read_text().strip() + "\n"
+    return note_format().rstrip() + "\n\n## Style examples\n\n" + ts_config.read_text(style_path()).strip() + "\n"
 
 
 def headless_prompt(activity: dict) -> str:

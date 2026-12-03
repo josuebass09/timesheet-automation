@@ -1,4 +1,4 @@
-"""Plugin-level checks: manifests, SessionStart hook and scripts/setup.sh."""
+"""Plugin-level checks: manifests, skills and scripts/setup.py."""
 import json
 import os
 import re
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load(rel):
-    return json.loads((ROOT / rel).read_text())
+    return json.loads((ROOT / rel).read_text(encoding="utf-8"))
 
 
 class ManifestTest(unittest.TestCase):
@@ -22,84 +22,70 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(plugin["name"], "freshbooks-timesheet")
         self.assertEqual([p["name"] for p in market["plugins"]], [plugin["name"]])
         self.assertEqual(market["plugins"][0]["source"], "./")
+        self.assertIn("Unofficial", plugin["description"])
+
+    def test_python_command_is_configurable(self):
+        option = load(".claude-plugin/plugin.json")["userConfig"]["python_command"]
+        self.assertEqual(option["type"], "string")
+        self.assertEqual(option["default"], "python3")
         server = load(".mcp.json")["mcpServers"]["timesheet"]
+        self.assertEqual(server["command"], "${user_config.python_command}")
         self.assertEqual(server["args"], ["${CLAUDE_PLUGIN_ROOT}/mcp/server.py"])
         self.assertTrue((ROOT / "mcp" / "server.py").exists())
-        hook = load("hooks/hooks.json")["hooks"]["SessionStart"][0]["hooks"][0]
-        self.assertEqual(hook["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py"])
-        self.assertTrue((ROOT / "hooks" / "session_start.py").exists())
 
-    def test_skills_have_matching_frontmatter(self):
+    def test_no_platform_specific_components(self):
+        self.assertFalse((ROOT / "hooks").exists(), "hooks need a shell or a fixed executable on Windows")
+        self.assertFalse((ROOT / "bin").exists(), "a top-level bin/ blocks installs from the directory")
+        for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".mcp.json"):
+            self.assertNotIn("..", (ROOT / rel).read_text(encoding="utf-8"))
+
+    def test_skills_have_matching_frontmatter_and_existing_paths(self):
         skills = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md"))
         self.assertEqual(skills, ["confirm", "draft", "hours", "setup", "undo"])
         for name in skills:
-            text = (ROOT / "skills" / name / "SKILL.md").read_text()
+            text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             front = text.split("---")[1]
             self.assertRegex(front, rf"(?m)^name: {name}$")
             self.assertRegex(front, r"(?m)^description: \S")
+            self.assertIn("only works in Claude Code", text)
+            self.assertNotIn("python3 ", text, "skills must use ${user_config.python_command}")
             for script in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)", text):
                 self.assertTrue((ROOT / script).exists(), f"{name}: {script} missing")
 
-    def test_no_client_names_or_parent_paths(self):
-        for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".mcp.json", "hooks/hooks.json"):
-            self.assertNotIn("..", (ROOT / rel).read_text())
 
-
-class HookTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.home = Path(self.tmp.name)
-        self.env = dict(os.environ, TIMESHEET_HOME=str(self.home), CLAUDE_PLUGIN_ROOT=str(ROOT))
-        self.env.pop("TIMESHEET_HEADLESS", None)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def run_hook(self, **extra):
-        res = subprocess.run([sys.executable, str(ROOT / "hooks" / "session_start.py")],
-                             env=dict(self.env, **extra), capture_output=True, text=True, timeout=30)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        return res.stdout.strip()
-
-    def test_silent_without_pending_and_no_link_created(self):
-        self.assertEqual(self.run_hook(), "")
-        self.assertFalse((self.home / "app").exists())
-
-    def test_reports_pending_drafts(self):
-        (self.home / "pending").mkdir()
-        (self.home / "pending" / "2026-12-01.txt").write_text("Tickets: PROJ-1")
-        out = json.loads(self.run_hook())
-        self.assertIn("2026-12-01", out["systemMessage"])
-        self.assertIn("/freshbooks-timesheet:confirm", out["systemMessage"])
-        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "SessionStart")
-        self.assertEqual(self.run_hook(TIMESHEET_HEADLESS="1"), "")
-
-    def test_repoints_existing_link_after_update(self):
-        old = self.home / "old-version"
-        old.mkdir()
-        (self.home / "app").symlink_to(old)
-        self.run_hook()
-        self.assertEqual((self.home / "app").resolve(), ROOT.resolve())
-
-
+@unittest.skipUnless(sys.platform.startswith("linux"), "writes systemd units; other platforms touch real paths")
 class SetupScriptTest(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "darwin", "would install a real launchd job")
-    def test_creates_local_config_and_link_idempotently(self):
+    def run_setup(self, *args, env):
+        return subprocess.run([sys.executable, str(ROOT / "scripts" / "setup.py"), *args], env=env,
+                              capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+
+    def test_setup_and_uninstall(self):
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "conf"
-            env = dict(os.environ, TIMESHEET_HOME=str(home), STANDUP_NOTE="Acme Standup")
-            cmd = ["bash", str(ROOT / "scripts" / "setup.sh")]
-            res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
-            self.assertEqual(res.returncode, 0, res.stderr)
-            config = (home / "config.env").read_text()
+            conf, xdg = Path(tmp) / "conf", Path(tmp) / "xdg"
+            env = dict(os.environ, TIMESHEET_HOME=str(conf), XDG_CONFIG_HOME=str(xdg),
+                       TIMESHEET_SCHEDULER_DRY_RUN="1")
+            env.pop("STANDUP_NOTE", None)
+            res = self.run_setup("--standup", "Acme Standup", env=env)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            config = (conf / "config.env").read_text(encoding="utf-8")
             self.assertIn('STANDUP_NOTE="Acme Standup"', config)
-            self.assertTrue((home / "style.md").exists())
-            self.assertTrue((home / "holidays.txt").exists())
-            self.assertEqual((home / "app").resolve(), ROOT.resolve())
-            (home / "config.env").write_text(config + "FB_BUSINESS_ID=42\n")
-            env.pop("STANDUP_NOTE")
-            subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, check=True)
-            self.assertIn("FB_BUSINESS_ID=42", (home / "config.env").read_text())
+            for name in ("style.md", "holidays.txt", "run.py", "app-root.txt"):
+                self.assertTrue((conf / name).exists(), name)
+            self.assertEqual(Path((conf / "app-root.txt").read_text(encoding="utf-8").strip()), ROOT.resolve())
+            unit = xdg / "systemd" / "user"
+            service = (unit / "timesheet-automation.service").read_text(encoding="utf-8")
+            self.assertIn(str(conf / "run.py"), service)
+            self.assertIn("OnCalendar=Mon..Fri *-*-* 17:30:00", (unit / "timesheet-automation.timer").read_text())
+
+            (conf / "config.env").write_text(config + "FB_BUSINESS_ID=42\n", encoding="utf-8")
+            self.assertEqual(self.run_setup(env=env).returncode, 0)
+            self.assertIn("FB_BUSINESS_ID=42", (conf / "config.env").read_text(encoding="utf-8"))
+
+            res = self.run_setup("--uninstall", env=env)
+            self.assertEqual(res.returncode, 0, res.stdout)
+            self.assertFalse((unit / "timesheet-automation.timer").exists())
+            self.assertFalse((conf / "run.py").exists())
+            self.assertTrue((conf / "config.env").exists())
 
 
 if __name__ == "__main__":

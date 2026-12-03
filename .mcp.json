@@ -1,8 +1,10 @@
 {
   "mcpServers": {
     "timesheet": {
-      "command": "python3",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.py"]
+      "command": "${user_config.python_command}",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp/server.py"
+      ]
     }
   }
 }

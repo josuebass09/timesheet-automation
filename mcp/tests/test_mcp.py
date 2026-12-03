@@ -76,7 +76,9 @@ class ServerExtrasTest(FlowBase):
         self.assertFalse(st["freshbooks_authorized"])
         self.assertEqual(st["missing_config"], ["FB_SERVICE_GENERAL_ID"])
         self.assertEqual(st["standup_note"], "Acme Standup")
-        self.assertEqual(len(st["next_steps"]), 2)
+        self.assertEqual(len(st["next_steps"]), 3)
+        self.assertIn("setup", st["next_steps"][0])
+        self.assertFalse(st["setup_done"])
         self.assertNotIn("sec", json.dumps(st).replace("seconds", ""))
 
     def test_digest_tool(self):

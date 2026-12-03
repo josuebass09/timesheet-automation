@@ -1,4 +1,4 @@
-"""End-to-end tests for parse_note.py and run.sh using a fake `claude` binary."""
+"""End-to-end tests for parse_note.py and the timesheet.py CLI using a fake `claude` binary."""
 import json
 import os
 import subprocess
@@ -36,7 +36,8 @@ class ParseNoteTest(unittest.TestCase):
             parse_note.extract(claude_output("no json here"))
 
 
-class RunShTest(unittest.TestCase):
+@unittest.skipIf(sys.platform == "win32", "fake claude is a bash script")
+class CliTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
@@ -60,13 +61,13 @@ class RunShTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_sh(self, *args, answer='{"note": "Tickets: PROJ-3 fix\\nPR reviews: #12", "skip": false}'):
+    def run_cli(self, *args, answer='{"note": "Tickets: PROJ-3 fix\\nPR reviews: #12", "skip": false}'):
         (self.dir / "answer.json").write_text(claude_output(answer))
-        return subprocess.run(["bash", str(ROOT / "run.sh"), *args], env=self.env,
+        return subprocess.run([sys.executable, str(MCP_DIR / "timesheet.py"), *args], env=self.env,
                               capture_output=True, text=True, timeout=60)
 
     def test_draft_shows_payload(self):
-        res = self.run_sh("draft", "2026-11-30")
+        res = self.run_cli("draft", "2026-11-30")
         self.assertEqual(res.returncode, 0, res.stderr)
         payload = json.loads(res.stdout)
         self.assertTrue(payload["dry_run"])
@@ -80,25 +81,25 @@ class RunShTest(unittest.TestCase):
         self.assertIn("Tickets:", prompt)  # note_format instructions
 
     def test_day_without_sessions_skips_without_calling_claude(self):
-        res = self.run_sh("draft", "2026-12-01")
+        res = self.run_cli("draft", "2026-12-01")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("no Claude Code sessions", res.stderr)
         self.assertFalse((self.dir / "calls.txt").exists())
 
     def test_weekend_and_holiday_skip_without_calling_claude(self):
         for day in ("2026-11-29", "2026-12-25"):
-            res = self.run_sh("draft", day)
+            res = self.run_cli("draft", day)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("not a workday", res.stderr)
         self.assertFalse((self.dir / "calls.txt").exists())
 
     def test_skill_skip_is_reported(self):
-        res = self.run_sh("draft", "2026-11-30", answer='{"note": "", "skip": true, "reason": "no work sessions"}')
+        res = self.run_cli("draft", "2026-11-30", answer='{"note": "", "skip": true, "reason": "no work sessions"}')
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("skipped by skill (no work sessions)", res.stderr)
 
     def test_bad_claude_output_fails(self):
-        res = self.run_sh("draft", "2026-11-30", answer="sorry, cannot do that")
+        res = self.run_cli("draft", "2026-11-30", answer="sorry, cannot do that")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("ERROR", res.stderr)
 

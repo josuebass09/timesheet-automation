@@ -2,7 +2,7 @@
   "name": "freshbooks-timesheet",
   "displayName": "Timesheet for FreshBooks",
   "version": "1.0.0",
-  "description": "Unofficial FreshBooks integration for Claude Code on macOS: drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm.",
+  "description": "Unofficial FreshBooks integration for Claude Code (macOS, Linux, Windows): drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm.",
   "author": {
     "name": "josuebass09",
     "url": "https://github.com/josuebass09"
@@ -15,5 +15,14 @@
     "timesheet",
     "time-tracking",
     "mcp"
-  ]
+  ],
+  "userConfig": {
+    "python_command": {
+      "type": "string",
+      "title": "Python command",
+      "description": "Command that runs Python 3.9 or later: python3 on macOS and Linux, py or python on Windows.",
+      "default": "python3",
+      "required": true
+    }
+  }
 }

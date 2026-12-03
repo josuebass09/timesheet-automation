@@ -8,6 +8,8 @@ argument-hint: "[YYYY-MM-DD] [post]"
 
 Uses the `timesheet` MCP server bundled with this plugin.
 
+This plugin only works in Claude Code. If the `timesheet_digest` tool is not available, say so and stop.
+
 1. Call `timesheet_digest` with the date (first argument, default today).
 2. Write the note exactly as the returned `instructions` say: one line per category, in the digest's `note_language`.
 3. Show the note to the user.

@@ -4,6 +4,8 @@
 
 **Timesheet for FreshBooks** (`freshbooks-timesheet`) es un plugin de Claude Code que registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
 
+Funciona solo en **Claude Code** (terminal, extensiones de IDE o la pestaña Code de la app de escritorio), en **macOS, Linux y Windows**.
+
 Este repositorio (`timesheet-automation`) es también su marketplace: el plugin se instala como `freshbooks-timesheet@timesheet-automation`.
 
 No es un producto oficial de FreshBooks ni está afiliado a FreshBooks.
@@ -24,24 +26,24 @@ Research: Postgres SKIP LOCKED vs advisory locks
 
 ### Limitaciones
 
+- Solo Claude Code. En el chat de claude.ai y en Cowork no funciona, porque necesita un servidor MCP local y las sesiones de Claude Code guardadas en tu computadora.
 - Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
-- Solo ve el trabajo hecho en Claude Code en esa máquina.
+- Solo ve el trabajo hecho en Claude Code en esa computadora.
 
 ### 1. Requisitos
 
-- macOS para el flujo completo: launchd, Keychain y el diálogo de confirmación. En Linux funcionan los comandos y el MCP; la confirmación se hace en la terminal con `run.sh confirm`, y la programación queda a tu cargo (por ejemplo con cron).
+- Claude Code con sesión iniciada.
 - Python 3.9 o superior. No usa dependencias externas.
-- Claude Code con sesión iniciada, en la misma máquina donde trabajas.
 - Una cuenta de FreshBooks que pueda crear una app de API.
+- En Linux, `zenity` para el diálogo de confirmación. Sin él, la confirmación se hace en la terminal.
 
 Para comprobarlo, en una terminal:
 
-```bash
-python3 --version   # 3.9 o superior
-claude --version    # Claude Code instalado y con sesión iniciada
-```
-
-Si `python3` no existe, instala las herramientas de línea de comandos de Xcode con `xcode-select --install`.
+| Sistema | Comando | Si falta Python |
+|---|---|---|
+| macOS | `python3 --version` | `xcode-select --install` |
+| Linux | `python3 --version` | El gestor de paquetes de tu distribución (`sudo apt install python3 zenity`) |
+| Windows | `py --version` | Instalador de [python.org](https://www.python.org/downloads/) o `winget install Python.Python.3.12` |
 
 ### 2. Instala el plugin
 
@@ -50,6 +52,8 @@ En Claude Code:
 ```
 /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
 ```
+
+Al activarlo, Claude Code pide la opción **Python command**: deja `python3` en macOS y Linux, y pon `py` (o `python`) en Windows. Se puede cambiar después en `/config`.
 
 Con versiones de Claude Code anteriores a la 2.1.275, hazlo en dos pasos: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install freshbooks-timesheet@timesheet-automation`. Si después los comandos `/freshbooks-timesheet:*` no aparecen, reinicia Claude Code.
 
@@ -60,25 +64,33 @@ Con versiones de Claude Code anteriores a la 2.1.275, hazlo en dos pasos: `/plug
 ```
 
 Te pregunta el nombre de la entrada del standup (por ejemplo "Acme Standup") y luego:
-- crea `~/.config/timesheet/` con `config.env`, `style.md` y `holidays.txt`;
-- instala el trabajo de launchd que corre de lunes a viernes a las 17:30.
+- crea la carpeta de configuración con `config.env`, `style.md` y `holidays.txt`;
+- instala la ejecución diaria de lunes a viernes a las 17:30.
+
+| Sistema | Carpeta de configuración | Ejecución diaria |
+|---|---|---|
+| macOS | `~/.config/timesheet` | Agente de launchd `com.timesheet-automation` |
+| Linux | `~/.config/timesheet` | Timer de systemd de usuario `timesheet-automation.timer` |
+| Windows | `%APPDATA%\timesheet` | Tarea del Programador de tareas `timesheet-automation` |
+
+Si la computadora estaba dormida o apagada a esa hora, la ejecución corre en cuanto vuelve a estar disponible.
 
 ### 4. Crea la app de FreshBooks y autorízala
 
 1. Entra a https://my.freshbooks.com/#/developer y crea una app.
 2. Como *Redirect URI* pon `https://localhost/callback`.
 3. Activa los scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` y `user:clients:read`.
-4. En una terminal, ejecuta:
+4. En una terminal, ejecuta el comando `auth` que te muestra `/freshbooks-timesheet:setup`. Tiene esta forma:
 
    ```bash
-   python3 ~/.config/timesheet/app/mcp/freshbooks.py auth
+   python3 <carpeta del plugin>/mcp/freshbooks.py auth
    ```
 
 5. Pega el *Client ID* y el *Client Secret*.
 6. Abre la URL que muestra y aprueba el acceso. El navegador va a fallar al cargar `https://localhost/callback`; es lo esperado.
 7. Copia la URL completa de la barra de direcciones y pégala en la terminal.
 
-Los tokens quedan en el Keychain, en el ítem `timesheet-freshbooks`.
+Los tokens se guardan en el Keychain en macOS (`timesheet-freshbooks`), en un archivo con permisos 600 en Linux y en un archivo cifrado con DPAPI en Windows.
 
 ### 5. Elige negocio, proyecto y servicios
 
@@ -89,9 +101,11 @@ Vuelve a Claude Code y dile que ya terminaste la autorización. `/freshbooks-tim
 1. `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada.
 2. Para lanzar la ejecución programada en este momento:
 
-   ```bash
-   launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
-   ```
+   | Sistema | Comando |
+   |---|---|
+   | macOS | `launchctl kickstart -k gui/$(id -u)/com.timesheet-automation` |
+   | Linux | `systemctl --user start timesheet-automation.service` |
+   | Windows (PowerShell) | `Start-ScheduledTask -TaskName timesheet-automation` |
 
 3. Aparece el diálogo de confirmación. Presiona **Later** para probar sin publicar, o **Publish** para registrar el día de verdad. Si publicaste por error, lo deshaces con `/freshbooks-timesheet:undo FECHA`.
 
@@ -99,9 +113,10 @@ La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que
 
 ### 7. Personaliza (opcional)
 
-- `~/.config/timesheet/style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
-- `~/.config/timesheet/holidays.txt`: tus feriados y vacaciones, una fecha por línea.
-- `~/.config/timesheet/config.env`: duraciones, hora de inicio, idioma y filtros. Ver [Configuración](#configuración).
+En la carpeta de configuración:
+- `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
+- `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
+- `config.env`: duraciones, horarios, idioma y filtros. Ver [Configuración](#configuración).
 
 ### Uso diario
 
@@ -110,7 +125,7 @@ De lunes a viernes a las 17:30 aparece un diálogo con la nota del día, que pue
 - **Later**: el borrador queda pendiente. Pasa lo mismo si no respondes antes de `CONFIRM_TIMEOUT`.
 - **Skip**: ese día no se registra y no vuelve a preguntar.
 
-Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Al abrir Claude Code, el plugin avisa si hay borradores pendientes.
+Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Claude Code sabe qué borradores están pendientes y te los recuerda.
 
 | Comando | Qué hace |
 |---|---|
@@ -126,13 +141,14 @@ Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comand
 
 ### Configuración
 
-Todo vive en `~/.config/timesheet/`, fuera del plugin, así que las actualizaciones no lo tocan.
+Todo vive en la carpeta de configuración, fuera del plugin, así que las actualizaciones no lo tocan.
 
 | Variable (`config.env`) | Por defecto | Uso |
 |---|---|---|
 | `STANDUP_NOTE` | `Daily Standup` | Nota de la entrada del standup |
 | `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Duración de cada entrada |
 | `DAY_START` | `09:00` | Hora de inicio de las entradas |
+| `SCHEDULE_TIME` | `17:30` | Hora de la ejecución diaria; vuelve a correr `/freshbooks-timesheet:setup` después de cambiarla |
 | `TIMESHEET_LANG` | `English` | Idioma de la nota |
 | `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
 | `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
@@ -142,49 +158,52 @@ Todo vive en `~/.config/timesheet/`, fuera del plugin, así que las actualizacio
 Otros archivos:
 - `style.md`: notas de ejemplo que imita la redacción. Las reglas están en `mcp/note_format.md`.
 - `holidays.txt`: feriados y vacaciones, una fecha por línea.
-- Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
-- Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
-- Horario: `launchd/com.timesheet-automation.plist`. Después de cambiarlo, vuelve a correr `/freshbooks-timesheet:setup`.
+- Logs: `~/Library/Logs/timesheet.log` en macOS, `~/.local/state/timesheet.log` en Linux y `%APPDATA%\timesheet\timesheet.log` en Windows.
 
 ### Alternativa: sin plugin (solo MCP)
 
 Reemplaza los pasos 2 y 3:
 
 ```bash
-git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-automation
-~/timesheet-automation/scripts/setup.sh --with-mcp   # config + ejecución diaria + registra el MCP en Claude Code
+git clone https://github.com/josuebass09/timesheet-automation.git
+python3 timesheet-automation/scripts/setup.py --with-mcp   # en Windows: py timesheet-automation\scripts\setup.py --with-mcp
 ```
 
-Clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad de macOS impide que launchd ejecute scripts ahí.
+Crea la configuración, instala la ejecución diaria y registra el MCP en Claude Code. En macOS, clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad del sistema impide que las tareas programadas lean esas carpetas.
 
-Después sigue los pasos 4 y 5. Sin el plugin no existe `/freshbooks-timesheet:setup`, así que en el paso 5 ejecuta `python3 ~/timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `~/.config/timesheet/config.env` a mano.
+Después sigue los pasos 4 y 5. Sin el plugin no existe `/freshbooks-timesheet:setup`, así que en el paso 5 ejecuta `python3 timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `config.env` a mano.
 
 El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
 
 ### Terminal
 
-`run.sh` está en `~/.config/timesheet/app/run.sh`:
+La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuración. Úsalo con tu comando de Python, por ejemplo `python3 ~/.config/timesheet/run.py confirm` en macOS y Linux, o `py %APPDATA%\timesheet\run.py confirm` en Windows.
 
 | Comando | Qué hace |
 |---|---|
-| `run.sh` | Hoy y días faltantes, con confirmación (lo que ejecuta launchd) |
-| `run.sh confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
-| `run.sh regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
-| `run.sh draft [FECHA]` | Muestra la nota y el payload, sin publicar |
-| `run.sh hours [DESDE] [HASTA]` | Horas por día |
-| `run.sh undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
+| `run.py` | Hoy y días faltantes, con confirmación (lo que ejecuta la tarea diaria) |
+| `run.py confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
+| `run.py regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
+| `run.py draft [FECHA]` | Muestra la nota y el payload, sin publicar |
+| `run.py hours [DESDE] [HASTA]` | Horas por día |
+| `run.py undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
 
 ### Cómo funciona
 
 | Pieza | Rol |
 |---|---|
-| `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación. Ver [mcp/README.md](mcp/README.md) |
+| `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación y programación diaria. Ver [mcp/README.md](mcp/README.md) |
 | `skills/` | Los comandos `/freshbooks-timesheet:*` |
-| `hooks/` | Al iniciar una sesión, avisa de pendientes y mantiene `~/.config/timesheet/app` apuntando a la versión instalada |
-| `scripts/setup.sh` + `launchd/` | Config local y ejecución diaria (`~/.config/timesheet/app/run.sh`) |
-| `.claude-plugin/` | Manifiesto del plugin y marketplace |
+| `scripts/setup.py` | Crea la configuración, el lanzador `run.py` y la ejecución diaria |
+| `.claude-plugin/` | Manifiesto del plugin, opción `python_command` y marketplace |
 
-La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
+Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria ejecuta `run.py`, que lee en `app-root.txt` dónde está la versión instalada. El servidor MCP actualiza ese archivo cada vez que arranca. La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`; si ese día no hubo sesiones, no llama a Claude.
+
+| Sistema | Diálogo de confirmación | Avisos |
+|---|---|---|
+| macOS | AppleScript (`osascript`) | Centro de notificaciones |
+| Linux | `zenity`, o la terminal si no hay escritorio | `notify-send` |
+| Windows | Ventana de Windows Forms (PowerShell) | Globo de notificación |
 
 ### Tests
 
@@ -195,21 +214,29 @@ claude plugin validate .
 
 ### Si algo falla
 
-- Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
-- Estado del trabajo programado: `launchctl print gui/$(id -u)/com.timesheet-automation`.
+- Logs: ver [Configuración](#configuración). En macOS, launchd además escribe en `~/Library/Logs/timesheet.launchd.log`.
 - Estado de la configuración: pregúntale a Claude "¿está listo el timesheet?"; usa `timesheet_status` y te dice qué falta.
-- Si la Mac estaba dormida a las 17:30, el trabajo corre al despertarla. Si estaba apagada, el día faltante se ofrece en la siguiente ejecución.
+- Estado de la ejecución diaria:
+
+  | Sistema | Comando |
+  |---|---|
+  | macOS | `launchctl print gui/$(id -u)/com.timesheet-automation` |
+  | Linux | `systemctl --user list-timers timesheet-automation.timer` |
+  | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` |
+
+- Si el MCP no arranca en Windows, revisa que la opción **Python command** sea `py` o `python` en `/config`.
 
 ### Desinstalar
 
-```bash
-launchctl bootout gui/$(id -u)/com.timesheet-automation
-rm ~/Library/LaunchAgents/com.timesheet-automation.plist
-security delete-generic-password -s timesheet-freshbooks
-rm -rf ~/.config/timesheet
-```
+1. Quita la ejecución diaria y los datos locales:
 
-Y en Claude Code: `/plugin uninstall freshbooks-timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
+   | Sistema | Comandos |
+   |---|---|
+   | macOS | `launchctl bootout gui/$(id -u)/com.timesheet-automation`<br>`rm ~/Library/LaunchAgents/com.timesheet-automation.plist`<br>`security delete-generic-password -s timesheet-freshbooks`<br>`rm -rf ~/.config/timesheet` |
+   | Linux | `systemctl --user disable --now timesheet-automation.timer`<br>`rm ~/.config/systemd/user/timesheet-automation.*`<br>`rm -rf ~/.config/timesheet` |
+   | Windows (PowerShell) | `Unregister-ScheduledTask -TaskName timesheet-automation -Confirm:$false`<br>`Remove-Item -Recurse "$env:APPDATA\timesheet"` |
+
+2. En Claude Code: `/plugin uninstall freshbooks-timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado. Con el repo clonado también puedes quitar la ejecución diaria con `python3 scripts/setup.py --uninstall`.
 
 ## Licencia
 

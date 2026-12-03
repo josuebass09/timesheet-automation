@@ -255,7 +255,7 @@ def iter_records(path: Path):
 
 
 def projects_dir(cfg: dict) -> Path:
-    return Path(cfg.get("TIMESHEET_PROJECTS_DIR") or Path.home() / ".claude" / "projects")
+    return Path(cfg.get("TIMESHEET_PROJECTS_DIR") or ts_config.claude_projects_dir())
 
 
 def build_digest(target: date, projects_dir: Path) -> dict:

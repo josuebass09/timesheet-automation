@@ -21,7 +21,6 @@ import contextlib
 import getpass
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -108,35 +107,75 @@ class FileStore(TokenStore):
         self.path = path or TOKEN_FILE
 
     def load(self) -> dict:
-        return json.loads(self.path.read_text()) if self.path.exists() else {}
+        return json.loads(self.decode(self.path.read_bytes())) if self.path.exists() else {}
 
     def save(self, data: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(self.encode(json.dumps(data).encode("utf-8")))
         os.replace(tmp, self.path)
+
+    def encode(self, raw: bytes) -> bytes:
+        return raw
+
+    def decode(self, raw: bytes) -> str:
+        return raw.decode("utf-8")
+
+
+class DpapiStore(FileStore):
+    """Windows: the token file is encrypted with DPAPI for the current user."""
+
+    def __init__(self, path: Path | None = None):
+        super().__init__(path or CONFIG_DIR / "tokens.dpapi")
+
+    @staticmethod
+    def _crypt(data: bytes, protect: bool) -> bytes:
+        import ctypes
+        from ctypes import wintypes
+
+        class DataBlob(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        buf = ctypes.create_string_buffer(data, len(data))
+        blob_in = DataBlob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        blob_out = DataBlob()
+        crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
+        ui_forbidden = 0x1
+        if protect:
+            ok = crypt32.CryptProtectData(ctypes.byref(blob_in), ctypes.c_wchar_p("timesheet"), None, None,
+                                          None, ui_forbidden, ctypes.byref(blob_out))
+        else:
+            ok = crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, ui_forbidden,
+                                            ctypes.byref(blob_out))
+        if not ok:
+            raise FreshBooksError(f"DPAPI {'encrypt' if protect else 'decrypt'} failed: {ctypes.WinError()}")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
+    def encode(self, raw: bytes) -> bytes:
+        return self._crypt(raw, protect=True)
+
+    def decode(self, raw: bytes) -> str:
+        return self._crypt(raw, protect=False).decode("utf-8")
 
 
 def default_store() -> TokenStore:
-    if platform.system() == "Darwin" and shutil.which("security"):
+    if ts_config.IS_MACOS and shutil.which("security"):
         return KeychainStore()
+    if ts_config.IS_WINDOWS:
+        return DpapiStore()
     return FileStore()
 
 
 @contextlib.contextmanager
 def token_lock():
     """Serialise refreshes: a second concurrent refresh would burn the single-use token."""
-    import fcntl
-
-    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOCK_FILE, "w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+    with ts_config.file_lock(LOCK_FILE):
+        yield
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────
@@ -314,12 +353,12 @@ def day_complete(existing: list, standup_note: str) -> bool:
 
 
 def load_state() -> dict:
-    return json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    return json.loads(ts_config.read_text(STATE_FILE)) if STATE_FILE.exists() else {}
 
 
 def save_state(state: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state, indent=1))
+    ts_config.write_text(STATE_FILE, json.dumps(state, indent=1))
 
 
 def post_day(cfg: dict, client: Client, day: date, note: str) -> dict:
@@ -460,7 +499,7 @@ def cmd_hours(cfg: dict, client: Client, args) -> int:
 
 
 def cmd_post(cfg: dict, client: Client, args) -> int:
-    note = Path(args.note_file).read_text() if args.note_file else (args.note or "")
+    note = ts_config.read_text(Path(args.note_file)) if args.note_file else (args.note or "")
     if not note.strip():
         raise FreshBooksError("empty note")
     if args.dry_run:

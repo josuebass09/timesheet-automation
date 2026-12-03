@@ -11,6 +11,7 @@ opens a confirmation dialog; nothing is posted unless the user presses Publish.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import traceback
@@ -19,12 +20,14 @@ from datetime import date, timedelta
 import confirm
 import digest
 import freshbooks as fb
+import launcher
 import notes
+import scheduler
 import timesheet
 import ts_config
 
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
-SERVER_INFO = {"name": "timesheet", "version": "1.1.0"}
+SERVER_INFO = {"name": "timesheet", "version": "1.2.0"}
 DATE_PROP = {"type": "string", "description": "Local date YYYY-MM-DD"}
 
 TOOLS = [
@@ -85,6 +88,25 @@ PROMPTS = [
 ]
 
 
+BASE_INSTRUCTIONS = (
+    "Timesheet tools for FreshBooks. To draft a day's note call timesheet_digest, write the note from its "
+    "instructions, show it, then call timesheet_submit; submissions always open a confirmation dialog. "
+    "When something fails, call timesheet_status and relay its next_steps."
+)
+
+
+def server_instructions() -> str:
+    try:
+        pending = timesheet.list_pending()
+    except Exception:
+        pending = []
+    if not pending:
+        return BASE_INSTRUCTIONS
+    days = ", ".join(d.isoformat() for d in pending)
+    return (BASE_INSTRUCTIONS + f" The user has {len(pending)} timesheet draft(s) waiting for confirmation "
+            f"({days}). Mention this once when the conversation allows, and offer /freshbooks-timesheet:confirm.")
+
+
 def daily_note_prompt(day: str) -> str:
     return (f"Draft my FreshBooks timesheet for {day}. Call timesheet_digest with date {day}, write the "
             "General note exactly as its instructions say, and show it to me. Then call timesheet_submit "
@@ -112,15 +134,24 @@ class Server:
             authorized = bool(self.flow.client.store.load().get("refresh_token"))
         except Exception:
             authorized = False
-        mcp_dir = ts_config.MCP_DIR
+        fb_cli = f'"{sys.executable}" "{ts_config.MCP_DIR / "freshbooks.py"}"'
+        setup_done = launcher.is_installed()
+        try:
+            scheduled = scheduler.is_installed()
+        except Exception:
+            scheduled = False
         steps = []
+        if not setup_done:
+            steps.append("Run /freshbooks-timesheet:setup")
         if not authorized:
-            steps.append(f"In a terminal: python3 {mcp_dir / 'freshbooks.py'} auth")
+            steps.append(f"In a terminal: {fb_cli} auth")
         if missing:
-            steps.append(f"Run python3 {mcp_dir / 'freshbooks.py'} discover and set {', '.join(missing)} "
-                         f"in {ts_config.config_path()}")
+            steps.append(f"Run {fb_cli} discover and set {', '.join(missing)} in {ts_config.config_path()}")
         return {
             "ready": authorized and not missing,
+            "setup_done": setup_done,
+            "schedule_installed": scheduled,
+            "platform": sys.platform,
             "freshbooks_authorized": authorized,
             "missing_config": missing,
             "config_file": str(ts_config.config_path()),
@@ -203,6 +234,7 @@ class Server:
                     "protocolVersion": requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
                     "capabilities": {"tools": {}, "prompts": {}},
                     "serverInfo": SERVER_INFO,
+                    "instructions": server_instructions(),
                 }
             elif method == "ping":
                 result = {}
@@ -228,6 +260,14 @@ class Server:
 
 
 def main() -> int:
+    for stream in (sys.stdin, sys.stdout):  # Windows defaults to the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", newline="\n")
+    if not os.environ.get("TIMESHEET_HEADLESS"):
+        try:
+            launcher.refresh(ts_config.ROOT)  # follow plugin updates in the scheduled launcher
+        except Exception as err:
+            print(f"timesheet: launcher refresh failed: {err}", file=sys.stderr)
     server = Server()
     for line in sys.stdin:
         line = line.strip()

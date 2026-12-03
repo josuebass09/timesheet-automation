@@ -1,27 +1,29 @@
 ---
 name: setup
-description: One-time setup of the timesheet plugin - local config, FreshBooks authorization, entry ids and the daily schedule.
+description: One-time setup of the timesheet plugin - local config, FreshBooks authorization, entry ids and the daily schedule (macOS, Linux, Windows).
 disable-model-invocation: true
 ---
 
 # Timesheet setup
 
+This plugin only works in Claude Code. If the `timesheet_status` tool is not available, tell the user to run this command in Claude Code (on macOS, Linux or Windows).
+
 Walk the user through these steps in order. Skip any step `timesheet_status` already reports as done.
 
-1. **Check the state.** Call `timesheet_status`.
+1. **Check the state.** Call `timesheet_status`. If the call fails because Python is not found, the `python_command` plugin option is wrong: on Windows it is usually `py` or `python`. Ask the user to change it in `/config` (Timesheet for FreshBooks → Python command), restart Claude Code and run this command again.
 
 2. **Local config and schedule.** Ask what the daily standup entry should be called (default "Daily Standup"). Then run:
 
    ```bash
-   STANDUP_NOTE="<name>" bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh"
+   "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/scripts/setup.py" --standup "<name>"
    ```
 
-   It creates `~/.config/timesheet/` (config.env, style.md, holidays.txt), links `~/.config/timesheet/app` to this plugin, and on macOS installs the launchd job (Monday–Friday 17:30). Running it again is safe.
+   It creates the config folder (`~/.config/timesheet` on macOS and Linux, `%APPDATA%\timesheet` on Windows) with config.env, style.md and holidays.txt, writes the launcher `run.py`, and installs the daily schedule: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows. Running it again is safe. Report any line that starts with ✗.
 
 3. **FreshBooks authorization (interactive).** The user needs an app from https://my.freshbooks.com/#/developer with redirect URI `https://localhost/callback`. Ask them to run this in a terminal, because it asks for the client secret:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" auth
+   "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" auth
    ```
 
    Wait until they say it finished.
@@ -29,13 +31,13 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
 4. **Entry ids.** Run:
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" discover
+   "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" discover
    ```
 
-   Show the businesses, projects and services it lists, and ask which ones to use for the business, the project, the standup service and the General service. Write `FB_BUSINESS_ID`, `FB_IDENTITY_ID`, `FB_PROJECT_ID`, `FB_SERVICE_MEETING_ID` and `FB_SERVICE_GENERAL_ID` into `~/.config/timesheet/config.env`. Change only those lines.
+   Show the businesses, projects and services it lists, and ask which ones to use for the business, the project, the standup service and the General service. Write `FB_BUSINESS_ID`, `FB_IDENTITY_ID`, `FB_PROJECT_ID`, `FB_SERVICE_MEETING_ID` and `FB_SERVICE_GENERAL_ID` into the `config.env` that `timesheet_status` reports as `config_file`. Change only those lines.
 
-5. **Verify.** Call `timesheet_status` again; it should report `"ready": true`.
+5. **Verify.** Call `timesheet_status` again; it should report `"ready": true` and `"schedule_installed": true`.
 
-6. **Personalize (optional).** Mention that `~/.config/timesheet/style.md` holds example notes the drafts imitate, and `~/.config/timesheet/holidays.txt` holds days off.
+6. **Personalize (optional).** Mention that `style.md` in the same folder holds example notes the drafts imitate, and `holidays.txt` holds days off.
 
 7. **Try it.** Offer `/freshbooks-timesheet:draft` to preview today's note.

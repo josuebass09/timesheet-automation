@@ -8,7 +8,7 @@
     {
       "name": "freshbooks-timesheet",
       "source": "./",
-      "description": "Unofficial FreshBooks integration for Claude Code on macOS: drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm."
+      "description": "Unofficial FreshBooks integration for Claude Code (macOS, Linux, Windows): drafts your daily timesheet from your Claude Code sessions and posts it only after you confirm."
     }
   ]
 }

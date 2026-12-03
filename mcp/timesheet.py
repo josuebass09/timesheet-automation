@@ -15,9 +15,9 @@ Nothing is posted without an explicit "Publish" in the confirmation dialog.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
@@ -37,20 +37,13 @@ class FlowError(RuntimeError):
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 
-def log_path(cfg: dict) -> Path:
-    if cfg.get("TIMESHEET_LOG"):
-        return Path(cfg["TIMESHEET_LOG"])
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Logs" / "timesheet.log"
-    return Path.home() / ".local" / "state" / "timesheet.log"
-
-
 def log(cfg: dict, msg: str) -> None:
     line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}"
-    print(line, file=sys.stderr)
-    path = log_path(cfg)
+    if sys.stderr is not None:  # None under pythonw.exe (Windows scheduler)
+        print(line, file=sys.stderr)
+    path = ts_config.log_path(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as fh:
+    with path.open("a", encoding="utf-8") as fh:
         fh.write(line + "\n")
 
 
@@ -62,12 +55,12 @@ def pending_dir() -> Path:
 
 def load_pending(day: date) -> str | None:
     path = pending_dir() / f"{day}.txt"
-    return path.read_text() if path.exists() else None
+    return ts_config.read_text(path) if path.exists() else None
 
 
 def save_pending(day: date, note: str) -> None:
     pending_dir().mkdir(parents=True, exist_ok=True)
-    (pending_dir() / f"{day}.txt").write_text(note)
+    ts_config.write_text(pending_dir() / f"{day}.txt", note)
 
 
 def clear_pending(day: date) -> None:
@@ -104,14 +97,15 @@ def generate_note(cfg: dict, day: date) -> dict:
     activity = digest.build_digest(day, digest.projects_dir(cfg))
     if not activity["sessions"]:
         return {"note": "", "skip": True, "reason": "no Claude Code sessions that day"}
-    claude = cfg.get("CLAUDE_BIN") or "claude"
+    claude = cfg.get("CLAUDE_BIN") or shutil.which("claude") or "claude"
     cmd = [claude, "-p", "--output-format", "json"]
     if cfg.get("CLAUDE_MODEL"):
         cmd += ["--model", cfg["CLAUDE_MODEL"]]
     try:
         res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity),
                              env=dict(os.environ, TIMESHEET_HEADLESS="1"),
-                             capture_output=True, text=True, timeout=600)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=600)
     except FileNotFoundError:
         raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
     except subprocess.TimeoutExpired:
@@ -147,14 +141,14 @@ class Flow:
             result = fb.post_day(self.cfg, self.client, day, note)
             clear_pending(day)
             self.log(f"{day}: posted {json.dumps(result)}")
-            self.notify(f"{day} logged in FreshBooks. Undo: run.sh undo {day}")
+            self.notify(f"{day} logged in FreshBooks. Undo: /freshbooks-timesheet:undo {day}")
         elif action == confirm.SKIP:
             mark_skipped(day)
             self.log(f"{day}: skipped by you; no entries")
         else:
             save_pending(day, note)
             self.log(f"{day}: left pending")
-            self.notify(f"{day} timesheet is pending. Run: run.sh confirm")
+            self.notify(f"{day} timesheet is pending. Run /freshbooks-timesheet:confirm in Claude Code")
         return action
 
     def process_day(self, day: date, mode: str) -> str:
@@ -201,14 +195,7 @@ class Flow:
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
 def acquire_lock():
-    fb.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    fh = open(fb.CONFIG_DIR / "run.lock", "w")
-    try:
-        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        fh.close()
-        return None
-    return fh  # released when the process exits
+    return ts_config.try_lock(fb.CONFIG_DIR / "run.lock")  # released when the process exits
 
 
 def main(argv: list | None = None) -> int:
@@ -250,7 +237,7 @@ def main(argv: list | None = None) -> int:
         elif cmd == "draft":
             flow.process_day(day or today, "draft")
         elif cmd == "submit":
-            note = Path(args.note_file).read_text() if args.note_file else args.note
+            note = ts_config.read_text(Path(args.note_file)) if args.note_file else args.note
             note = confirm.normalize(note or "")
             if not note:
                 raise FlowError("empty note")
