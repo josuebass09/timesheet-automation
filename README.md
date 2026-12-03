@@ -94,6 +94,28 @@ La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que
 - `~/.config/timesheet/holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `~/.config/timesheet/config.env`: duraciones, hora de inicio, idioma y filtros. Ver [Configuración](#configuración).
 
+### Configuración
+
+Todo vive en `~/.config/timesheet/`, fuera del plugin, así que las actualizaciones no lo tocan.
+
+| Variable (`config.env`) | Por defecto | Uso |
+|---|---|---|
+| `STANDUP_NOTE` | `Daily Standup` | Nota de la entrada del standup |
+| `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Duración de cada entrada |
+| `DAY_START` | `09:00` | Hora de inicio de las entradas |
+| `TIMESHEET_LANG` | `English` | Idioma de la nota |
+| `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
+| `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
+| `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |
+| `CONFIRM_TIMEOUT` | `1800` | Segundos que espera el diálogo |
+
+Otros archivos:
+- `style.md`: notas de ejemplo que imita la redacción. Las reglas están en `mcp/note_format.md`.
+- `holidays.txt`: feriados y vacaciones, una fecha por línea.
+- Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
+- Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
+- Horario: `launchd/com.timesheet-automation.plist`. Después de cambiarlo, vuelve a correr `/timesheet:setup`.
+
 ### Alternativa: sin plugin (solo MCP)
 
 Reemplaza los pasos 2 y 3:
@@ -172,28 +194,6 @@ Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comand
 | `.claude-plugin/` | Manifiesto del plugin y marketplace |
 
 La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
-
-## Configuración
-
-Todo vive en `~/.config/timesheet/`, fuera del plugin, así que las actualizaciones no lo tocan.
-
-| Variable (`config.env`) | Por defecto | Uso |
-|---|---|---|
-| `STANDUP_NOTE` | `Daily Standup` | Nota de la entrada del standup |
-| `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Duración de cada entrada |
-| `DAY_START` | `09:00` | Hora de inicio de las entradas |
-| `TIMESHEET_LANG` | `English` | Idioma de la nota |
-| `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
-| `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
-| `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |
-| `CONFIRM_TIMEOUT` | `1800` | Segundos que espera el diálogo |
-
-Otros archivos:
-- `style.md`: notas de ejemplo que imita la redacción. Las reglas están en `mcp/note_format.md`.
-- `holidays.txt`: feriados y vacaciones, una fecha por línea.
-- Logs: `~/Library/Logs/timesheet.log` en macOS y `~/.local/state/timesheet.log` en Linux.
-- Tokens: en macOS van en el Keychain (`timesheet-freshbooks`); en Linux, en un archivo con permisos 600. El refresh token de FreshBooks es de un solo uso y se rota en cada uso.
-- Horario: `launchd/com.timesheet-automation.plist`. Después de cambiarlo, vuelve a correr `/timesheet:setup`.
 
 ## Limitaciones
 
