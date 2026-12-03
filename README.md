@@ -16,22 +16,96 @@ Refinement: PROJ-1450, PROJ-1451 acceptance criteria, estimates
 Research: Postgres SKIP LOCKED vs advisory locks
 ```
 
-## Instalación
+## Instalación en macOS
+
+### 1. Requisitos
+
+En una terminal:
+
+```bash
+python3 --version   # 3.9 o superior
+claude --version    # Claude Code instalado y con sesión iniciada
+```
+
+Si `python3` no existe, instala las herramientas de línea de comandos de Xcode con `xcode-select --install`.
+
+### 2. Instala el plugin
 
 En Claude Code:
 
 ```
 /plugin install timesheet --marketplace josuebass09/timesheet-automation
+```
+
+Con versiones de Claude Code anteriores a la 2.1.275, hazlo en dos pasos: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install timesheet@timesheet-automation`. Si después los comandos `/timesheet:*` no aparecen, reinicia Claude Code.
+
+### 3. Ejecuta la configuración guiada
+
+```
 /timesheet:setup
 ```
 
-Con versiones anteriores a la 2.1.275, primero agrega el marketplace: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install timesheet@timesheet-automation`.
+Te pregunta el nombre de la entrada del standup (por ejemplo "Acme Standup") y luego:
+- crea `~/.config/timesheet/` con `config.env`, `style.md` y `holidays.txt`;
+- instala el trabajo de launchd que corre de lunes a viernes a las 17:30.
 
-`/timesheet:setup` te guía paso a paso:
-1. Crea la config local y pregunta el nombre del standup.
-2. Instala la ejecución diaria (macOS).
-3. Autoriza FreshBooks con una app del [portal de desarrolladores](https://my.freshbooks.com/#/developer).
-4. Elige el negocio, el proyecto y los servicios.
+### 4. Crea la app de FreshBooks y autorízala
+
+1. Entra a https://my.freshbooks.com/#/developer y crea una app.
+2. Como *Redirect URI* pon `https://localhost/callback`.
+3. Activa los scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` y `user:clients:read`.
+4. En una terminal, ejecuta:
+
+   ```bash
+   python3 ~/.config/timesheet/app/mcp/freshbooks.py auth
+   ```
+
+5. Pega el *Client ID* y el *Client Secret*.
+6. Abre la URL que muestra y aprueba el acceso. El navegador va a fallar al cargar `https://localhost/callback`; es lo esperado.
+7. Copia la URL completa de la barra de direcciones y pégala en la terminal.
+
+Los tokens quedan en el Keychain, en el ítem `timesheet-freshbooks`.
+
+### 5. Elige negocio, proyecto y servicios
+
+Vuelve a Claude Code y dile que ya terminaste la autorización. `/timesheet:setup` ejecuta `discover`, te muestra tus negocios, proyectos y servicios, y guarda en `config.env` los que elijas: el servicio para el standup y el servicio para General. Al final confirma con `timesheet_status` que todo está listo.
+
+### 6. Prueba
+
+1. `/timesheet:draft` muestra la nota de hoy sin publicar nada.
+2. Para lanzar la ejecución programada en este momento:
+
+   ```bash
+   launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
+   ```
+
+3. Aparece el diálogo de confirmación. Presiona **Later** para probar sin publicar, o **Publish** para registrar el día de verdad. Si publicaste por error, lo deshaces con `/timesheet:undo FECHA`.
+
+La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que `osascript` controle *System Events*. Acéptalo; sin eso no aparecen el diálogo ni los avisos.
+
+### 7. Personaliza (opcional)
+
+- `~/.config/timesheet/style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
+- `~/.config/timesheet/holidays.txt`: tus feriados y vacaciones, una fecha por línea.
+- `~/.config/timesheet/config.env`: duraciones, hora de inicio, idioma y filtros. Ver [Configuración](#configuración).
+
+### Si algo falla
+
+- Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
+- Estado del trabajo programado: `launchctl print gui/$(id -u)/com.timesheet-automation`.
+- Estado de la configuración: pregúntale a Claude "¿está listo el timesheet?"; usa `timesheet_status` y te dice qué falta.
+- Si la Mac estaba dormida a las 17:30, el trabajo corre al despertarla. Si estaba apagada, el día faltante se ofrece en la siguiente ejecución.
+
+### Desinstalar
+
+```bash
+launchctl bootout gui/$(id -u)/com.timesheet-automation
+rm ~/Library/LaunchAgents/com.timesheet-automation.plist
+security delete-generic-password -s timesheet-freshbooks
+rm -rf ~/.config/timesheet
+```
+
+Y en Claude Code: `/plugin uninstall timesheet`.
 
 ## Uso diario
 
