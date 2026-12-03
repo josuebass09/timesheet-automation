@@ -94,6 +94,21 @@ La primera vez, macOS puede pedir permiso para mostrar notificaciones o para que
 - `~/.config/timesheet/holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `~/.config/timesheet/config.env`: duraciones, hora de inicio, idioma y filtros. Ver [Configuración](#configuración).
 
+### Alternativa: sin plugin (solo MCP)
+
+Reemplaza los pasos 2 y 3:
+
+```bash
+git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-automation
+~/timesheet-automation/scripts/setup.sh --with-mcp   # config + ejecución diaria + registra el MCP en Claude Code
+```
+
+Clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad de macOS impide que launchd ejecute scripts ahí.
+
+Después sigue los pasos 4 y 5. Sin el plugin no existe `/timesheet:setup`, así que en el paso 5 ejecuta `python3 ~/timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `~/.config/timesheet/config.env` a mano.
+
+El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
+
 ### Si algo falla
 
 - Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
@@ -144,15 +159,6 @@ Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comand
 | `.claude-plugin/` | Manifiesto del plugin y marketplace |
 
 La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
-
-## Sin plugin (solo MCP)
-
-```bash
-git clone https://github.com/josuebass09/timesheet-automation.git ~/timesheet-automation
-~/timesheet-automation/scripts/setup.sh --with-mcp   # config + ejecución diaria + registra el MCP en Claude Code
-```
-
-El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md). En macOS, clona el repo fuera de Documents, Desktop y Downloads, porque la protección de privacidad del sistema impide que launchd ejecute scripts ahí.
 
 ## Terminal
 
