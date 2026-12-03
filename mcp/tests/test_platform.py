@@ -119,6 +119,8 @@ class SchedulerBuildersTest(unittest.TestCase):
     def test_windows_scripts_take_values_from_env(self):
         self.assertIn("$env:TS_PY", scheduler.WINDOWS_INSTALL)
         self.assertIn("-StartWhenAvailable", scheduler.WINDOWS_INSTALL)
+        self.assertIn("-AllowStartIfOnBatteries", scheduler.WINDOWS_INSTALL)  # laptops on battery
+        self.assertIn("-DontStopIfGoingOnBatteries", scheduler.WINDOWS_INSTALL)
         self.assertNotIn("python", scheduler.WINDOWS_INSTALL.lower().replace("$env:ts_py", ""))
 
 

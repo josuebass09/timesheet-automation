@@ -16,3 +16,5 @@ If no dialog can open (for example a Linux machine without `zenity`), `timesheet
 ```bash
 "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/timesheet.py" confirm
 ```
+
+On Windows, show it with `& ` in front for PowerShell.

@@ -30,6 +30,8 @@ Research: Postgres SKIP LOCKED vs advisory locks
 - Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
 - Solo ve el trabajo hecho en Claude Code en esa computadora.
 
+En Windows, sigue [Windows paso a paso](#windows-paso-a-paso), que tiene los mismos pasos con los comandos de PowerShell.
+
 ### 1. Requisitos
 
 - Claude Code con sesión iniciada.
@@ -86,6 +88,8 @@ Si la computadora estaba dormida o apagada a esa hora, la ejecución corre en cu
    python3 <carpeta del plugin>/mcp/freshbooks.py auth
    ```
 
+   En PowerShell lleva `&` al inicio: `& "py" "<carpeta del plugin>\mcp\freshbooks.py" auth`.
+
 5. Pega el *Client ID* y el *Client Secret*.
 6. Abre la URL que muestra y aprueba el acceso. El navegador va a fallar al cargar `https://localhost/callback`; es lo esperado.
 7. Copia la URL completa de la barra de direcciones y pégala en la terminal.
@@ -117,6 +121,70 @@ En la carpeta de configuración:
 - `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
 - `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `config.env`: duraciones, horarios, idioma y filtros. Ver [Configuración](#configuración).
+
+### Windows paso a paso
+
+Los mismos pasos 1 a 7, con los comandos para **PowerShell**. La carpeta de configuración es `%APPDATA%\timesheet` (`C:\Users\<usuario>\AppData\Roaming\timesheet`).
+
+La versión para Windows todavía no se ha probado en una computadora real. Si algo falla, abre un [issue](https://github.com/josuebass09/timesheet-automation/issues) con el log.
+
+1. **Instala Python 3.9 o superior** desde [python.org](https://www.python.org/downloads/) (deja marcado *py launcher*) o con:
+
+   ```powershell
+   winget install Python.Python.3.12
+   ```
+
+   Abre una ventana nueva de PowerShell y comprueba `py --version` y `claude --version`. Evita el Python de Microsoft Store: redirige lo que escribe en `%APPDATA%` a otra carpeta.
+
+2. **Instala el plugin** en Claude Code:
+
+   ```
+   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
+   ```
+
+   Cuando pida **Python command**, escribe `py`. Si lo dejaste en `python3`, cámbialo en `/config` (Timesheet for FreshBooks → Python command) y reinicia Claude Code.
+
+3. **Ejecuta `/freshbooks-timesheet:setup`.** Crea `%APPDATA%\timesheet` y la tarea `timesheet-automation` en el Programador de tareas, de lunes a viernes a las 17:30. Para comprobar la tarea:
+
+   ```powershell
+   Get-ScheduledTask -TaskName timesheet-automation
+   ```
+
+4. **Autoriza FreshBooks.** Crea la app como en el [paso 4](#4-crea-la-app-de-freshbooks-y-autorízala). Luego, en PowerShell, ejecuta el comando `auth` que te da el setup. Empieza con `&`, que PowerShell necesita para ejecutar una ruta entre comillas:
+
+   ```powershell
+   & "py" "C:\Users\<usuario>\.claude\plugins\cache\...\mcp\freshbooks.py" auth
+   ```
+
+   - El *Client Secret* no se ve al pegarlo (clic derecho o Ctrl+V); es normal.
+   - El navegador falla al abrir `https://localhost/callback`. Copia esa URL completa y pégala en PowerShell.
+   - Los tokens quedan en `%APPDATA%\timesheet\tokens.dpapi`, cifrados con DPAPI para tu usuario de Windows.
+
+5. **Elige negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste; el setup ejecuta `discover` y guarda tu elección.
+
+6. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota sin publicar. Para lanzar la tarea ahora:
+
+   ```powershell
+   Start-ScheduledTask -TaskName timesheet-automation
+   ```
+
+   Se abre una ventana con la nota y los botones **Publish**, **Later** y **Skip**. Si no aparece, revisa el log:
+
+   ```powershell
+   Get-Content "$env:APPDATA\timesheet\timesheet.log" -Tail 20
+   Get-ScheduledTaskInfo -TaskName timesheet-automation   # LastTaskResult 0 = sin error
+   ```
+
+7. **Personaliza** `style.md`, `holidays.txt` y `config.env` en `%APPDATA%\timesheet`:
+
+   ```powershell
+   notepad "$env:APPDATA\timesheet\config.env"
+   ```
+
+Cómo se comporta en Windows:
+- La tarea corre solo con tu sesión de Windows iniciada, porque la ventana de confirmación necesita tu escritorio. Si la pantalla está bloqueada, la ventana te espera al desbloquear, hasta `CONFIRM_TIMEOUT`.
+- Si la computadora estaba apagada o suspendida a las 17:30, corre al volver. También corre con batería.
+- Los avisos aparecen como notificaciones de Windows. Si no los ves, revisa *No molestar* en la configuración de notificaciones.
 
 ### Uso diario
 
@@ -177,7 +245,7 @@ El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README
 
 ### Terminal
 
-La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuración. Úsalo con tu comando de Python, por ejemplo `python3 ~/.config/timesheet/run.py confirm` en macOS y Linux, o `py %APPDATA%\timesheet\run.py confirm` en Windows.
+La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuración. Úsalo con tu comando de Python, por ejemplo `python3 ~/.config/timesheet/run.py confirm` en macOS y Linux, o `py "$env:APPDATA\timesheet\run.py" confirm` en Windows (PowerShell).
 
 | Comando | Qué hace |
 |---|---|

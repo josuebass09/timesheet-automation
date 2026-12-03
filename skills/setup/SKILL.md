@@ -26,6 +26,8 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
    "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" auth
    ```
 
+   On Windows, show the PowerShell form: the same command with `& ` in front, because PowerShell needs it to run a quoted path.
+
    Wait until they say it finished.
 
 4. **Entry ids.** Run:

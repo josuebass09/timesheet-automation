@@ -156,7 +156,8 @@ WINDOWS_INSTALL = r"""
 $action = New-ScheduledTaskAction -Execute $env:TS_PY -Argument ('"' + $env:TS_RUN + '"')
 $days = 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $env:TS_AT
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName $env:TS_NAME -Action $action -Trigger $trigger -Settings $settings `
   -Description 'Timesheet for FreshBooks daily run' -Force | Out-Null
 """

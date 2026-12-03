@@ -134,7 +134,9 @@ class Server:
             authorized = bool(self.flow.client.store.load().get("refresh_token"))
         except Exception:
             authorized = False
-        fb_cli = f'"{sys.executable}" "{ts_config.MCP_DIR / "freshbooks.py"}"'
+        # PowerShell needs the call operator to run a quoted executable path.
+        call = "& " if ts_config.IS_WINDOWS else ""
+        fb_cli = f'{call}"{sys.executable}" "{ts_config.MCP_DIR / "freshbooks.py"}"'
         setup_done = launcher.is_installed()
         try:
             scheduled = scheduler.is_installed()
