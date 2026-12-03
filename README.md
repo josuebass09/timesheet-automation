@@ -109,6 +109,19 @@ Después sigue los pasos 4 y 5. Sin el plugin no existe `/timesheet:setup`, así
 
 El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
 
+### Terminal
+
+`run.sh` está en `~/.config/timesheet/app/run.sh`:
+
+| Comando | Qué hace |
+|---|---|
+| `run.sh` | Hoy y días faltantes, con confirmación (lo que ejecuta launchd) |
+| `run.sh confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
+| `run.sh regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
+| `run.sh draft [FECHA]` | Muestra la nota y el payload, sin publicar |
+| `run.sh hours [DESDE] [HASTA]` | Horas por día |
+| `run.sh undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
+
 ### Si algo falla
 
 - Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
@@ -159,19 +172,6 @@ Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comand
 | `.claude-plugin/` | Manifiesto del plugin y marketplace |
 
 La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
-
-## Terminal
-
-`run.sh` está en `~/.config/timesheet/app/run.sh`:
-
-| Comando | Qué hace |
-|---|---|
-| `run.sh` | Hoy y días faltantes, con confirmación (lo que ejecuta launchd) |
-| `run.sh confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
-| `run.sh regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
-| `run.sh draft [FECHA]` | Muestra la nota y el payload, sin publicar |
-| `run.sh hours [DESDE] [HASTA]` | Horas por día |
-| `run.sh undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
 
 ## Configuración
 
