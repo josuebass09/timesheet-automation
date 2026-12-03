@@ -18,6 +18,11 @@ Research: Postgres SKIP LOCKED vs advisory locks
 
 ## Instalación en macOS
 
+### Limitaciones
+
+- Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
+- Solo ve el trabajo hecho en Claude Code en esa máquina.
+
 ### 1. Requisitos
 
 - macOS para el flujo completo: launchd, Keychain y el diálogo de confirmación. En Linux funcionan los comandos y el MCP; la confirmación se hace en la terminal con `run.sh confirm`, y la programación queda a tu cargo (por ejemplo con cron).
@@ -194,11 +199,6 @@ Ninguna ruta publica sin **Publish**: ni la ejecución programada, ni los comand
 | `.claude-plugin/` | Manifiesto del plugin y marketplace |
 
 La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
-
-## Limitaciones
-
-- Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
-- Solo ve el trabajo hecho en Claude Code en esa máquina.
 
 ## Tests
 
