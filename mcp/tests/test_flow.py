@@ -2,7 +2,7 @@ import io
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -107,8 +107,15 @@ class FlowTest(FlowBase):
     def test_run_backfills_previous_days_oldest_first(self):
         self.cfg["BACKFILL_DAYS"] = "2"
         self.answers = [("later", NOTE)] * 3
-        self.flow().run(WED)
+        self.flow().run(datetime(2026, 12, 2, 17, 30))
         self.assertEqual([d for d, _ in self.asked], ["2026-11-30", "2026-12-01", "2026-12-02"])
+
+    def test_catch_up_run_before_schedule_time_leaves_today_alone(self):
+        self.cfg.update(BACKFILL_DAYS="1", SCHEDULE_TIME="17:30")
+        self.answers = [("later", NOTE)]
+        self.flow().run(datetime(2026, 12, 2, 8, 15))  # machine was off yesterday at 17:30
+        self.assertEqual([d for d, _ in self.asked], ["2026-12-01"])
+        self.assertIsNone(timesheet.load_pending(WED))
 
 
 class HoursReportTest(FlowBase):

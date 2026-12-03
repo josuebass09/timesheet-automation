@@ -30,7 +30,7 @@ Research: Postgres SKIP LOCKED vs advisory locks
 - Requiere acceso a la API de FreshBooks. Algunas cuentas de miembro de equipo no pueden crear apps en el portal de desarrolladores.
 - Solo ve el trabajo hecho en Claude Code en esa computadora.
 
-Los pasos 1 a 7 sirven para los tres sistemas. Para ver los comandos exactos de cada uno, sigue [Linux paso a paso](#linux-paso-a-paso) o [Windows paso a paso](#windows-paso-a-paso).
+Los pasos 1 a 7 sirven para los tres sistemas. Para ver los comandos exactos de cada uno, sigue [macOS paso a paso](#macos-paso-a-paso), [Linux paso a paso](#linux-paso-a-paso) o [Windows paso a paso](#windows-paso-a-paso).
 
 ### 1. Requisitos
 
@@ -75,7 +75,7 @@ Te pregunta el nombre de la entrada del standup (por ejemplo "Acme Standup") y l
 | Linux | `~/.config/timesheet` | Timer de systemd de usuario `timesheet-automation.timer` |
 | Windows | `%APPDATA%\timesheet` | Tarea del Programador de tareas `timesheet-automation` |
 
-Si la computadora estaba dormida o apagada a esa hora, la ejecución corre en cuanto vuelve a estar disponible.
+Si la computadora estaba dormida a esa hora, la ejecución corre al despertar. Si estaba apagada, en Linux y Windows corre al encenderla; en macOS, ese día se ofrece en la siguiente ejecución. Una ejecución atrasada que corre antes de las 17:30 solo ofrece los días anteriores; el de hoy espera a su hora.
 
 ### 4. Crea la app de FreshBooks y autorízala
 
@@ -121,6 +121,68 @@ En la carpeta de configuración:
 - `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya.
 - `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `config.env`: duraciones, horarios, idioma y filtros. Ver [Configuración](#configuración).
+
+### macOS paso a paso
+
+Los mismos pasos 1 a 7, con los comandos para macOS. La carpeta de configuración es `~/.config/timesheet`.
+
+1. **Instala Python 3.9 o superior.** El `python3` de las herramientas de línea de comandos de Xcode trae la 3.9 y sirve; también el de Homebrew (`brew install python`).
+
+   ```bash
+   xcode-select --install   # solo si python3 no existe
+   python3 --version
+   claude --version
+   ```
+
+2. **Instala el plugin** en Claude Code:
+
+   ```
+   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
+   ```
+
+   Cuando pida **Python command**, deja `python3`.
+
+3. **Ejecuta `/freshbooks-timesheet:setup`.** Crea `~/.config/timesheet` y el agente de launchd `~/Library/LaunchAgents/com.timesheet-automation.plist`, de lunes a viernes a las 17:30. El agente guarda el `PATH` de tu sesión para encontrar `claude`, y también `node` si instalaste Claude Code con npm. Si después cambias de versión de Node o mueves `claude`, vuelve a ejecutar el setup. Para comprobar el agente:
+
+   ```bash
+   launchctl print gui/$(id -u)/com.timesheet-automation | grep -E "state|last exit"
+   ```
+
+4. **Autoriza FreshBooks.** Crea la app como en el [paso 4](#4-crea-la-app-de-freshbooks-y-autorízala). Luego, en Terminal, ejecuta el comando `auth` que te da el setup:
+
+   ```bash
+   "/usr/bin/python3" "/Users/<usuario>/.claude/plugins/cache/.../mcp/freshbooks.py" auth
+   ```
+
+   - El *Client Secret* no se ve al pegarlo con Cmd+V; es normal.
+   - El navegador falla al abrir `https://localhost/callback`. Copia esa URL completa y pégala en Terminal.
+   - Los tokens quedan en tu llavero de inicio de sesión como `timesheet-freshbooks`; puedes verlo en Acceso a Llaveros.
+
+5. **Elige negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste; el setup ejecuta `discover` y guarda tu elección.
+
+6. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota sin publicar. Para lanzar el agente ahora:
+
+   ```bash
+   launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
+   ```
+
+   Se abre un diálogo con la nota y los botones **Skip**, **Later** y **Publish**. La primera vez, macOS puede pedir permiso para que `osascript` controle *System Events*; acéptalo. Si el diálogo no aparece, revisa los logs:
+
+   ```bash
+   tail -n 20 ~/Library/Logs/timesheet.log
+   tail -n 20 ~/Library/Logs/timesheet.launchd.log
+   ```
+
+7. **Personaliza** `style.md`, `holidays.txt` y `config.env` en `~/.config/timesheet`. Usa un editor de texto plano como `nano`; TextEdit puede cambiar las comillas por comillas tipográficas y romper `config.env`.
+
+   ```bash
+   nano ~/.config/timesheet/config.env
+   ```
+
+Cómo se comporta en macOS:
+- El agente corre solo con tu sesión de macOS iniciada. Si la Mac estaba dormida a las 17:30, corre al despertar. Si estaba apagada, launchd no recupera esa ejecución; el día se ofrece en la siguiente, dentro de `BACKFILL_DAYS`.
+- En el diálogo, Return presiona **Publish**. Para un salto de línea dentro de la nota usa Option+Return.
+- Los avisos salen con el nombre *Editor de Scripts* (Script Editor). Si no los ves, actívalo en Configuración del Sistema → Notificaciones.
 
 ### Linux paso a paso
 
@@ -258,7 +320,7 @@ De lunes a viernes a las 17:30 aparece un diálogo con la nota del día, que pue
 - **Later**: el borrador queda pendiente. Pasa lo mismo si no respondes antes de `CONFIRM_TIMEOUT`.
 - **Skip**: ese día no se registra y no vuelve a preguntar.
 
-Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Claude Code sabe qué borradores están pendientes y te los recuerda.
+Los días laborales sin registrar de los últimos `BACKFILL_DAYS` días se ofrecen en la siguiente ejecución. Si esa ejecución corre antes de `SCHEDULE_TIME` (por ejemplo al encender la computadora en la mañana), solo ofrece los días anteriores; el de hoy espera a su hora. Claude Code sabe qué borradores están pendientes y te los recuerda.
 
 | Comando | Qué hace |
 |---|---|
@@ -357,6 +419,7 @@ claude plugin validate .
   | Linux | `systemctl --user list-timers timesheet-automation.timer` |
   | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` |
 
+- Si en macOS el diálogo no aparece, revisa en Configuración del Sistema → Privacidad y seguridad → Automatización que el permiso sobre *System Events* no esté desactivado.
 - Si el MCP no arranca en Windows, revisa que la opción **Python command** sea `py` o `python` en `/config`.
 - Si en Linux el diálogo no aparece pero el log dice que el borrador quedó pendiente, falta `zenity` o el timer no tiene las variables de tu sesión gráfica: vuelve a ejecutar `/freshbooks-timesheet:setup` desde una terminal de tu escritorio.
 

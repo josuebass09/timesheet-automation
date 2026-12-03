@@ -185,9 +185,25 @@ class Flow:
             save_pending(day, note)
         return self.confirm_and_post(day, note)
 
-    def run(self, today: date) -> None:
+    def run(self, now: datetime) -> None:
+        """Missed workdays, oldest first, then today once SCHEDULE_TIME has passed.
+
+        A catch-up run in the morning (machine was off at the scheduled time) must not
+        draft today from a few hours of work: that draft would be kept and offered again
+        at the scheduled run instead of a fresh one.
+        """
+        today = now.date()
         backfill = int(self.cfg.get("BACKFILL_DAYS") or 0)
-        days = [today - timedelta(days=i) for i in range(backfill, 0, -1)] + [today]
+        days = [today - timedelta(days=i) for i in range(backfill, 0, -1)]
+        at = self.cfg.get("SCHEDULE_TIME") or "17:30"
+        try:
+            hh, mm = (int(part) for part in at.split(":"))
+        except ValueError:
+            hh, mm = 0, 0
+        if (now.hour, now.minute) >= (hh, mm):
+            days.append(today)
+        else:
+            self.log(f"{today}: before {at}; today waits for the scheduled run")
         for day in days:
             self.process_day(day, "run")
 
@@ -227,7 +243,7 @@ def main(argv: list | None = None) -> int:
     try:
         flow = Flow(cfg)
         if cmd == "run":
-            flow.process_day(day, "run") if day else flow.run(today)
+            flow.process_day(day, "run") if day else flow.run(datetime.now())
         elif cmd == "confirm":
             for d in ([day] if day else list_pending()):
                 flow.process_day(d, "confirm")
