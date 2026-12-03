@@ -16,7 +16,7 @@ Refinement: PROJ-1450, PROJ-1451 acceptance criteria, estimates
 Research: Postgres SKIP LOCKED vs advisory locks
 ```
 
-## Instalación en macOS
+## Instalación y configuración
 
 ### Limitaciones
 
