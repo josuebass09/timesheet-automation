@@ -9,5 +9,11 @@
   },
   "homepage": "https://github.com/josuebass09/timesheet-automation",
   "repository": "https://github.com/josuebass09/timesheet-automation",
-  "keywords": ["freshbooks", "timesheet", "time-tracking", "mcp"]
+  "license": "MIT",
+  "keywords": [
+    "freshbooks",
+    "timesheet",
+    "time-tracking",
+    "mcp"
+  ]
 }

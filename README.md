@@ -126,3 +126,7 @@ Otros archivos:
 python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
 claude plugin validate .
 ```
+
+## Licencia
+
+[MIT](LICENSE)
