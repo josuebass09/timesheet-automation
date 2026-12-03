@@ -125,7 +125,7 @@ security delete-generic-password -s timesheet-freshbooks
 rm -rf ~/.config/timesheet
 ```
 
-Y en Claude Code: `/plugin uninstall timesheet`.
+Y en Claude Code: `/plugin uninstall timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
 
 ## Uso diario
 
