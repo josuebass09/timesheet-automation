@@ -182,6 +182,13 @@ El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README
 
 La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`. Si ese día no hubo sesiones, no llama a Claude.
 
+### Tests
+
+```bash
+python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
+claude plugin validate .
+```
+
 ### Si algo falla
 
 - Logs: `~/Library/Logs/timesheet.log` (flujo) y `~/Library/Logs/timesheet.launchd.log` (launchd).
@@ -199,13 +206,6 @@ rm -rf ~/.config/timesheet
 ```
 
 Y en Claude Code: `/plugin uninstall timesheet`. Si instalaste sin plugin, en su lugar: `claude mcp remove -s user timesheet` y borra el repo clonado.
-
-## Tests
-
-```bash
-python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
-claude plugin validate .
-```
 
 ## Licencia
 
