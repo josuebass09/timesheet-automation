@@ -46,21 +46,31 @@ class ConfirmParseTest(unittest.TestCase):
                          ("publish", "Tickets: A\nPR reviews: #1"))
         self.assertEqual(confirm._parse("SKIP", "x"), ("skip", "x"))
         self.assertEqual(confirm._parse("LATER", "x"), ("later", "x"))
+        self.assertEqual(confirm._parse("LATER\r\nTickets: edited\r\n", "x"), ("later", "Tickets: edited"))
         self.assertEqual(confirm._parse("PUBLISH\n   ", "x"), ("later", "x"))
 
-    def test_zenity_buttons(self):
-        cases = [(0, "Tickets: edited\n", ("publish", "Tickets: edited")),
-                 (1, "Skip\n", ("skip", "note")),
-                 (1, "", ("later", "note")),
-                 (5, "", ("later", "note"))]
-        for code, out, expected in cases:
-            fake = subprocess.CompletedProcess([], code, out, "")
-            with mock.patch.object(confirm.subprocess, "run", return_value=fake) as run:
+    def test_zenity_two_steps_keep_edits(self):
+        def done(code, out=""):
+            return subprocess.CompletedProcess([], code, out, "")
+        cases = [([done(0, "Tickets: edited\n"), done(0)], ("publish", "Tickets: edited")),
+                 ([done(0, "Tickets: edited\n"), done(1)], ("later", "Tickets: edited")),  # Save for later
+                 ([done(1, "Skip\n")], ("skip", "note")),
+                 ([done(1)], ("later", "note")),
+                 ([done(5, "Tickets: edited\nvie")], ("later", "note"))]  # timeout output is unreliable
+        for results, expected in cases:
+            with mock.patch.object(confirm.subprocess, "run", side_effect=results) as run:
                 self.assertEqual(confirm._ask_zenity("2026-12-02", "note", CFG, 60), expected)
-            argv = run.call_args[0][0]
+            self.assertEqual(run.call_count, len(results))
+            argv = run.call_args_list[0][0][0]
             self.assertIn("--extra-button=Skip", argv)
             self.assertTrue(any(a.startswith("--filename=") for a in argv))
             self.assertFalse(any("note" == a for a in argv))  # note travels in a temp file
+
+    def test_macos_and_windows_dialogs_return_text_on_later(self):
+        script = "\n".join(confirm.MAC_DIALOG)
+        self.assertNotIn("cancel button", script)  # a cancel button would drop the edited text
+        self.assertIn('"Later" then return "LATER" & linefeed & theText', script)
+        self.assertIn('Write("LATER`n" + $box.Text)', confirm.WINDOWS_DIALOG)
 
     def test_windows_dialog_passes_text_through_env(self):
         fake = subprocess.CompletedProcess([], 0, "PUBLISH\nTickets: ok", "")

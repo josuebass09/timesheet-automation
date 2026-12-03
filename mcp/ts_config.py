@@ -34,6 +34,8 @@ DEFAULTS = {
     "TIMESHEET_LANG": "English",
     "BACKFILL_DAYS": "3",
     "CONFIRM_TIMEOUT": "1800",
+    "TIMESHEET_LEARN": "true",
+    "TIMESHEET_LEARN_EXAMPLES": "3",
     "CLAUDE_BIN": "",
     "CLAUDE_MODEL": "",
 }

@@ -27,7 +27,7 @@ import timesheet
 import ts_config
 
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
-SERVER_INFO = {"name": "timesheet", "version": "1.2.0"}
+SERVER_INFO = {"name": "timesheet", "version": "1.3.0"}
 DATE_PROP = {"type": "string", "description": "Local date YYYY-MM-DD"}
 
 TOOLS = [
@@ -53,6 +53,18 @@ TOOLS = [
                        "published, left pending (Later) or skipped.",
         "inputSchema": {"type": "object", "properties": {
             "date": DATE_PROP, "note": {"type": "string", "description": "General note, one line per category"}},
+            "required": ["date", "note"]},
+    },
+    {
+        "name": "timesheet_save_draft",
+        "description": "Save the user's version of a day's note as its pending draft, without publishing. The "
+                       "confirmation dialog shows it next time (scheduled run or /freshbooks-timesheet:confirm). "
+                       "When the day had no pending draft and you wrote the note yourself, pass it unchanged as "
+                       "`original` so the plugin can learn from the user's edits.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": DATE_PROP,
+            "note": {"type": "string", "description": "The note with the user's changes, one line per category"},
+            "original": {"type": "string", "description": "The note as you first drafted it (optional)"}},
             "required": ["date", "note"]},
     },
     {
@@ -91,6 +103,7 @@ PROMPTS = [
 BASE_INSTRUCTIONS = (
     "Timesheet tools for FreshBooks. To draft a day's note call timesheet_digest, write the note from its "
     "instructions, show it, then call timesheet_submit; submissions always open a confirmation dialog. "
+    "To change a draft without publishing, call timesheet_save_draft with the user's version. "
     "When something fails, call timesheet_status and relay its next_steps."
 )
 
@@ -163,6 +176,9 @@ class Server:
             "day_start": cfg["DAY_START"],
             "note_language": cfg.get("TIMESHEET_LANG") or "English",
             "style_file": str(notes.style_path()),
+            "learning_from_edits": notes.learning_on(cfg),
+            "learned_corrections": len(notes.load_adjustments()),
+            "adjustments_file": str(notes.adjustments_path()),
             "pending_drafts": [d.isoformat() for d in timesheet.list_pending()],
             "claude_cli": shutil.which(cfg.get("CLAUDE_BIN") or "claude"),
             "next_steps": steps,
@@ -185,7 +201,7 @@ class Server:
             activity = digest.build_digest(d, digest.projects_dir(self.cfg))
             if not activity["sessions"]:
                 return f"No Claude Code sessions found for {d}; there is nothing to report."
-            return json.dumps({"instructions": notes.instructions(), "activity": activity,
+            return json.dumps({"instructions": notes.instructions(self.cfg), "activity": activity,
                                "next_step": "Write the note, show it to the user, then call timesheet_submit."},
                               ensure_ascii=False, indent=1)
         if name == "timesheet_submit":
@@ -198,6 +214,11 @@ class Server:
             return {"publish": f"Published {d} to FreshBooks.",
                     "later": "Not published: the user chose Later (or the dialog timed out). Draft kept pending.",
                     "skip": f"Not published: the user skipped {d}."}[action]
+        if name == "timesheet_save_draft":
+            d = day("date")
+            timesheet.save_draft(d, str(args.get("note", "")), args.get("original"))
+            return (f"Saved the draft for {d} with the user's changes. Not published: the confirmation dialog "
+                    "shows it at the next scheduled run, or now with /freshbooks-timesheet:confirm.")
         if name == "timesheet_hours":
             rows = fb.hours_report(self.cfg, self.flow.client,
                                    day("from", today - timedelta(days=today.weekday())), day("to", today))

@@ -63,8 +63,38 @@ def save_pending(day: date, note: str) -> None:
     ts_config.write_text(pending_dir() / f"{day}.txt", note)
 
 
+def original_path(day: date) -> Path:
+    """The note as first drafted for the day, kept to learn from the user's edits."""
+    return pending_dir() / f"{day}.original"
+
+
+def save_original(day: date, note: str, replace: bool = False) -> None:
+    path = original_path(day)
+    if replace or not path.exists():
+        pending_dir().mkdir(parents=True, exist_ok=True)
+        ts_config.write_text(path, note)
+
+
+def load_original(day: date) -> str | None:
+    path = original_path(day)
+    return ts_config.read_text(path) if path.exists() else None
+
+
+def save_draft(day: date, note: str, original: str | None = None) -> str:
+    """Store the user's version of a day's note as its pending draft. Never publishes."""
+    note = confirm.normalize(note or "")
+    if not note:
+        raise FlowError("empty note")
+    skip = pending_dir() / f"{day}.skip"
+    if skip.exists():
+        skip.unlink()
+    save_original(day, confirm.normalize(original or "") or load_pending(day) or note)
+    save_pending(day, note)
+    return note
+
+
 def clear_pending(day: date) -> None:
-    for suffix in (".txt", ".skip"):
+    for suffix in (".txt", ".skip", ".original"):
         path = pending_dir() / f"{day}{suffix}"
         if path.exists():
             path.unlink()
@@ -102,7 +132,7 @@ def generate_note(cfg: dict, day: date) -> dict:
     if cfg.get("CLAUDE_MODEL"):
         cmd += ["--model", cfg["CLAUDE_MODEL"]]
     try:
-        res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity),
+        res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity, cfg),
                              env=dict(os.environ, TIMESHEET_HEADLESS="1"),
                              capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=600)
@@ -136,11 +166,14 @@ class Flow:
         return self.client.entries(self.cfg["FB_BUSINESS_ID"], self.cfg.get("FB_IDENTITY_ID", ""), day)
 
     def confirm_and_post(self, day: date, note: str) -> str:
+        save_original(day, note)  # no-op when the drafted version is already stored
         action, note = self.ask(day.isoformat(), note, self.cfg)
         if action == confirm.PUBLISH:
             result = fb.post_day(self.cfg, self.client, day, note)
+            learned = notes.record_adjustment(self.cfg, day, load_original(day), note)
             clear_pending(day)
-            self.log(f"{day}: posted {json.dumps(result)}")
+            self.log(f"{day}: posted {json.dumps(result)}"
+                     + ("; your edits were saved to guide future notes" if learned else ""))
             self.notify(f"{day} logged in FreshBooks. Undo: /freshbooks-timesheet:undo {day}")
         elif action == confirm.SKIP:
             mark_skipped(day)
@@ -183,6 +216,7 @@ class Flow:
                 print(json.dumps({"dry_run": True, "entries": payload}, indent=1, ensure_ascii=False))
                 return "draft"
             save_pending(day, note)
+            save_original(day, note, replace=True)
         return self.confirm_and_post(day, note)
 
     def run(self, now: datetime) -> None:

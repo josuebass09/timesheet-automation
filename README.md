@@ -144,6 +144,7 @@ Necesita un escritorio (GNOME, KDE, Cinnamon, etc.) con systemd.
 
 Qué saber en Linux:
 - Corre mientras tu sesión está abierta. Si la computadora estaba apagada o suspendida a las 17:30, corre al volver a iniciar sesión.
+- La ventana tiene dos pasos: editas la nota y presionas **Continue**, y luego eliges **Publish** o **Save for later**. Ambos guardan tus cambios; el **Later** del primer paso deja el borrador como estaba.
 - Sin `zenity` o sin escritorio no puede preguntar y deja el borrador pendiente. Confírmalo con `/freshbooks-timesheet:confirm`.
 - Si cambias de escritorio, o de X11 a Wayland, vuelve a ejecutar el setup.
 - Sin systemd (contenedores, o WSL sin systemd activado), el setup sugiere una línea para cron. Desde cron no se abre la ventana, así que confirma con `/freshbooks-timesheet:confirm`.
@@ -202,10 +203,12 @@ Qué saber en Windows:
 
 De lunes a viernes a las 17:30 aparece la ventana con la nota del día. Puedes editarla y elegir:
 - **Publish**: crea las dos entradas en FreshBooks.
-- **Later**: el borrador queda pendiente. Pasa lo mismo si no respondes antes de `CONFIRM_TIMEOUT`. Claude Code te recuerda los borradores pendientes.
+- **Later**: el borrador queda pendiente con tus cambios, y la próxima vez la ventana abre tu versión. Si no respondes antes de `CONFIRM_TIMEOUT`, también queda pendiente. Claude Code te recuerda los borradores pendientes.
 - **Skip**: ese día no se registra y no vuelve a preguntar.
 
 Si publicaste por error, lo deshaces con `/freshbooks-timesheet:undo FECHA`.
+
+**Edita la nota y el plugin aprende.** Además de editar en la ventana, puedes pedírselo a Claude con `/freshbooks-timesheet:edit [FECHA]`: describes los cambios ("agrega la llamada con el cliente", "más corto") o pegas tu versión, y queda guardada como borrador sin publicarse. Cada vez que publicas una nota con cambios, el plugin guarda la versión que redactó y la que publicaste. Las más recientes se usan como ejemplo en las siguientes notas, así que con el tiempo salen más parecidas a como tú escribes.
 
 Si un día laboral quedó sin registrar (la computadora estaba apagada, o elegiste Later), se ofrece otra vez en la siguiente ejecución, hasta `BACKFILL_DAYS` días después. Si esa ejecución corre antes de las 17:30, por ejemplo al encender la computadora en la mañana, solo ofrece los días anteriores: el de hoy espera a su hora.
 
@@ -216,6 +219,7 @@ Comandos en Claude Code:
 | `/freshbooks-timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
 | `/freshbooks-timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
 | `/freshbooks-timesheet:confirm` | Revisa y confirma los borradores pendientes |
+| `/freshbooks-timesheet:edit [FECHA]` | Cambia la nota con tus palabras o las de Claude y la guarda como borrador, sin publicar |
 | `/freshbooks-timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
 | `/freshbooks-timesheet:setup` | Configuración inicial; se puede repetir |
 
@@ -236,6 +240,7 @@ Todo vive en la carpeta de configuración, fuera del plugin, así que las actual
 En esa carpeta:
 - `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya. Las reglas de la nota están en `mcp/note_format.md`.
 - `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
+- `adjustments.jsonl`: tus correcciones a las notas publicadas, de donde aprende el plugin. Bórralo para empezar de cero.
 - `config.env`: las opciones de esta tabla.
 
 | Variable | Por defecto | Uso |
@@ -249,6 +254,8 @@ En esa carpeta:
 | `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
 | `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |
 | `CONFIRM_TIMEOUT` | `1800` | Segundos que espera la ventana de confirmación |
+| `TIMESHEET_LEARN` | `true` | Aprender de tus correcciones; `false` para desactivarlo |
+| `TIMESHEET_LEARN_EXAMPLES` | `3` | Cuántas correcciones recientes usa como ejemplo |
 
 Para abrir `config.env`: `nano ~/.config/timesheet/config.env` en macOS y Linux, o `notepad "$env:APPDATA\timesheet\config.env"` en Windows.
 

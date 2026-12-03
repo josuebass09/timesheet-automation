@@ -29,7 +29,7 @@ MAC_DIALOG = [
     "on askUser(promptText, theNote, secs)",
     "  activate",
     '  return display dialog promptText default answer theNote buttons {"Skip", "Later", "Publish"} '
-    'default button "Publish" cancel button "Later" with title "Timesheet" giving up after secs',
+    'default button "Publish" with title "Timesheet" giving up after secs',
     "end askUser",
     "on run argv",
     "  set promptText to item 1 of argv",
@@ -44,16 +44,21 @@ MAC_DIALOG = [
     '      tell application "System Events"',
     "        activate",
     '        set r to display dialog promptText default answer theNote buttons {"Skip", "Later", "Publish"} '
-    'default button "Publish" cancel button "Later" with title "Timesheet" giving up after secs',
+    'default button "Publish" with title "Timesheet" giving up after secs',
     "      end tell",
     "    on error errMsg2 number errNum2",
     '      if errNum2 is -128 then return "LATER"',
     "      error errMsg2 number errNum2",
     "    end try",
     "  end try",
-    '  if gave up of r then return "LATER"',
+    '  set theText to ""',
+    '  try',
+    '    set theText to text returned of r',
+    '  end try',
+    '  if gave up of r then return "LATER" & linefeed & theText',
     '  if button returned of r is "Skip" then return "SKIP"',
-    '  return "PUBLISH" & linefeed & (text returned of r)',
+    '  if button returned of r is "Later" then return "LATER" & linefeed & theText',
+    '  return "PUBLISH" & linefeed & theText',
     "end run",
 ]
 
@@ -103,7 +108,7 @@ $result = $form.ShowDialog()
 $timer.Stop()
 if ($result -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write("PUBLISH`n" + $box.Text) }
 elseif ($result -eq [System.Windows.Forms.DialogResult]::Abort) { [Console]::Out.Write('SKIP') }
-else { [Console]::Out.Write('LATER') }
+else { [Console]::Out.Write("LATER`n" + $box.Text) }
 """
 
 WINDOWS_NOTIFY = r"""
@@ -154,10 +159,13 @@ def ask(day: str, note: str, cfg: dict) -> tuple:
 
 
 def _parse(out: str, note: str) -> tuple:
+    """Dialog output -> (action, note). PUBLISH and LATER carry the (possibly edited) text."""
     out = out.replace("\r\n", "\n").rstrip("\n")
     if out.startswith("PUBLISH"):
         edited = normalize(out[len("PUBLISH"):])
         return (PUBLISH, edited) if edited else (LATER, note)
+    if out.startswith("LATER"):
+        return LATER, normalize(out[len("LATER"):]) or note
     return (SKIP if out.strip() == "SKIP" else LATER), note
 
 
@@ -197,7 +205,17 @@ def _ask_windows(day: str, note: str, cfg: dict, secs: int) -> tuple:
     return _parse(res.stdout, note)
 
 
+def _zenity(args: list, secs: int) -> subprocess.CompletedProcess:
+    return subprocess.run(["zenity", *args, f"--timeout={secs}"], capture_output=True, text=True,
+                          encoding="utf-8", timeout=secs + 120, stdin=subprocess.DEVNULL)
+
+
 def _ask_zenity(day: str, note: str, cfg: dict, secs: int) -> tuple:
+    """Two steps: zenity --text-info only returns the edited text on its OK button.
+
+    1. Edit the note: Continue / Later / Skip.
+    2. After Continue: Publish / Save for later. Both keep the edits.
+    """
     standup_h = int(cfg["STANDUP_MINUTES"]) / 60
     general_h = int(cfg["GENERAL_MINUTES"]) / 60
     title = f"Timesheet {day}: {cfg['STANDUP_NOTE']} {standup_h:g} h + General {general_h:g} h"
@@ -205,18 +223,19 @@ def _ask_zenity(day: str, note: str, cfg: dict, secs: int) -> tuple:
         fh.write(note)
         path = fh.name
     try:
-        res = subprocess.run(
-            ["zenity", "--text-info", "--editable", f"--filename={path}", f"--title={title}",
-             "--width=680", "--height=460", "--ok-label=Publish", "--cancel-label=Later",
-             "--extra-button=Skip", f"--timeout={secs}"],
-            capture_output=True, text=True, encoding="utf-8", timeout=secs + 120, stdin=subprocess.DEVNULL)
+        res = _zenity(["--text-info", "--editable", f"--filename={path}", f"--title={title}",
+                       "--width=680", "--height=460", "--ok-label=Continue", "--cancel-label=Later",
+                       "--extra-button=Skip"], secs)
     finally:
         os.unlink(path)
-    if res.returncode == 0:
-        return _parse("PUBLISH\n" + res.stdout, note)
     if res.returncode == 1 and res.stdout.strip() == "Skip":
         return SKIP, note
-    return LATER, note  # Later, closed, or timed out (exit 5)
+    edited = normalize(res.stdout) if res.returncode == 0 else ""
+    if not edited:
+        return LATER, note  # Later, closed, or timed out (zenity's timeout output is unreliable)
+    question = _zenity(["--question", f"--title={title}", f"--text=Publish the note for {day} now?",
+                        "--ok-label=Publish", "--cancel-label=Save for later"], secs)
+    return (PUBLISH if question.returncode == 0 else LATER), edited
 
 
 def _ask_terminal(day: str, note: str, cfg: dict) -> tuple:

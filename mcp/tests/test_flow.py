@@ -8,7 +8,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import freshbooks as fb  # noqa: E402
+import notes  # noqa: E402
 import timesheet  # noqa: E402
+import ts_config  # noqa: E402
 from test_freshbooks import CFG, STANDUP, FakeAPI, MemoryStore, tokens  # noqa: E402
 
 WED = date(2026, 12, 2)
@@ -26,6 +28,9 @@ class FlowBase(unittest.TestCase):
             p = mock.patch.object(fb, name, value)
             p.start()
             self.addCleanup(p.stop)
+        p = mock.patch.object(ts_config, "CONFIG_DIR", d)  # style.md, adjustments.jsonl
+        p.start()
+        self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
         self.cfg = dict(CFG, TIMESHEET_HOLIDAYS=str(d / "none.txt"), TIMESHEET_LOG=str(d / "log.txt"),
                         BACKFILL_DAYS="0")
@@ -116,6 +121,61 @@ class FlowTest(FlowBase):
         self.flow().run(datetime(2026, 12, 2, 8, 15))  # machine was off yesterday at 17:30
         self.assertEqual([d for d, _ in self.asked], ["2026-12-01"])
         self.assertIsNone(timesheet.load_pending(WED))
+
+
+class EditsTest(FlowBase):
+    EDITED = "Tickets: PROJ-1 fix with retries\nPR reviews: #2 (auth)"
+
+    def test_later_keeps_edits_and_shows_them_next_time(self):
+        self.answers = [("later", self.EDITED)]
+        self.assertEqual(self.flow().process_day(WED, "run"), "later")
+        self.assertEqual(timesheet.load_pending(WED), self.EDITED)
+        self.answers = [("later", self.EDITED)]
+        self.flow().process_day(WED, "run")
+        self.assertEqual(self.asked[-1], ("2026-12-02", self.EDITED))
+        self.assertEqual(self.generated, [WED])  # the edited draft is reused, not regenerated
+
+    def test_published_edits_become_corrections_for_future_notes(self):
+        self.answers = [("later", self.EDITED)]
+        self.flow().process_day(WED, "run")
+        self.answers = [("publish", self.EDITED)]
+        self.flow().process_day(WED, "confirm")
+        self.assertEqual([(a["ai"], a["final"]) for a in notes.load_adjustments()], [(NOTE, self.EDITED)])
+        text = notes.instructions(self.cfg)
+        self.assertIn("recent corrections", text)
+        self.assertIn(f"Drafted:\n{NOTE}\n\nPublished:\n{self.EDITED}", text)
+        self.assertFalse(timesheet.original_path(WED).exists())
+
+    def test_unchanged_or_disabled_learning_records_nothing(self):
+        self.answers = [("publish", NOTE)]
+        self.flow().process_day(WED, "run")
+        self.assertEqual(notes.load_adjustments(), [])
+        self.cfg["TIMESHEET_LEARN"] = "false"
+        self.answers = [("publish", self.EDITED)]
+        self.flow().process_day(date(2026, 12, 3), "run")
+        self.assertEqual(notes.load_adjustments(), [])
+        self.assertNotIn("recent corrections", notes.instructions(self.cfg))
+
+    def test_only_recent_corrections_reach_the_prompt(self):
+        for i in range(5):
+            notes.record_adjustment(self.cfg, f"2026-11-2{i}", f"Tickets: draft {i}", f"Tickets: mine {i}")
+        self.cfg["TIMESHEET_LEARN_EXAMPLES"] = "2"
+        text = notes.instructions(self.cfg)
+        self.assertLess(text.index("mine 4"), text.index("mine 3"))
+        self.assertNotIn("mine 2", text)
+
+    def test_save_draft_from_claude_code(self):
+        timesheet.mark_skipped(WED)
+        timesheet.save_draft(WED, self.EDITED, original=NOTE)
+        self.assertFalse(timesheet.is_skipped(WED))
+        self.assertEqual((timesheet.load_pending(WED), timesheet.load_original(WED)), (self.EDITED, NOTE))
+        timesheet.save_draft(WED, "Tickets: second pass")  # keeps the first drafted version
+        self.assertEqual(timesheet.load_original(WED), NOTE)
+        self.answers = [("publish", "Tickets: second pass")]
+        self.flow().process_day(WED, "confirm")
+        self.assertEqual(notes.load_adjustments()[-1]["ai"], NOTE)
+        with self.assertRaises(timesheet.FlowError):
+            timesheet.save_draft(WED, "   ")
 
 
 class HoursReportTest(FlowBase):

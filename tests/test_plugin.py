@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_skills_have_matching_frontmatter_and_existing_paths(self):
         skills = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(skills, ["confirm", "draft", "hours", "setup", "undo"])
+        self.assertEqual(skills, ["confirm", "draft", "edit", "hours", "setup", "undo"])
         for name in skills:
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             front = text.split("---")[1]

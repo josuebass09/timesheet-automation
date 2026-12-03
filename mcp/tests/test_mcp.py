@@ -43,6 +43,13 @@ class ServerTest(FlowBase):
         self.assertIn("Published", self.call("timesheet_submit", date="2026-12-02", note=NOTE)["content"][0]["text"])
         self.assertEqual(len(self.posts()), 2)
 
+    def test_save_draft_never_publishes(self):
+        res = self.call("timesheet_save_draft", date="2026-12-02", note="Tickets: mine", original=NOTE)
+        self.assertFalse(res["isError"])
+        self.assertIn("Not published", res["content"][0]["text"])
+        self.assertEqual((timesheet.load_pending(date(2026, 12, 2)), self.asked, self.posts()), ("Tickets: mine", [], []))
+        self.assertTrue(self.call("timesheet_save_draft", date="2026-12-02", note=" ")["isError"])
+
     def test_pending_and_errors(self):
         timesheet.save_pending(date(2026, 12, 1), NOTE)
         self.assertIn("2026-12-01", self.call("timesheet_pending")["content"][0]["text"])

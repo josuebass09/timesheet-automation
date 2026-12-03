@@ -170,14 +170,14 @@
       <rect x="20" y="320" width="408" height="96" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
       <g transform="translate(36,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5l-5 5"/><path d="M12 19l7 0"/></g>
       <text x="76" y="356" class="name">También cuando quieras</text>
-      <text x="76" y="378" class="sub">Desde Claude Code: /freshbooks-timesheet:draft,</text>
-      <text x="76" y="394" class="sub">hours, confirm y undo</text>
+      <text x="76" y="378" class="sub">Desde Claude Code: /freshbooks-timesheet:edit,</text>
+      <text x="76" y="394" class="sub">draft, hours, confirm y undo</text>
       <rect x="692" y="320" width="408" height="96" rx="8" fill="#f5f5f5"/>
       <rect x="692" y="320" width="408" height="96" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
       <g transform="translate(708,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></g>
       <text x="748" y="356" class="name">Guardado en tu computadora</text>
-      <text x="748" y="378" class="sub">Configuración, borradores pendientes</text>
-      <text x="748" y="394" class="sub">y tu llave de acceso a FreshBooks</text>
+      <text x="748" y="378" class="sub">Configuración, borradores con tus cambios,</text>
+      <text x="748" y="394" class="sub">tus correcciones y tu llave de FreshBooks</text>
       <line x1="20" y1="448" x2="1100" y2="448" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
       <rect x="20" y="470" width="20" height="12" rx="3" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
       <text x="52" y="480" class="legend">En tu computadora</text>
@@ -199,7 +199,8 @@
         <h2>En pocas palabras</h2>
         <ul>
           <li><span class="accent">Nada se publica sin tu Publish.</span> Puedes editar la nota antes.</li>
-          <li>Si eliges <strong>Later</strong>, el borrador queda guardado y Claude Code te lo recuerda.</li>
+          <li>Si eliges <strong>Later</strong>, el borrador queda guardado con tus cambios y Claude Code te lo recuerda.</li>
+          <li>Las notas que publicas con cambios le enseñan al plugin cómo escribes: las siguientes salen más parecidas a las tuyas.</li>
           <li>Solo salen de tu computadora el resumen del día, hacia Claude, y las dos entradas, hacia FreshBooks.</li>
         </ul>
       </div>
@@ -212,8 +213,8 @@
           <tr><th>3. Claude redacta</th><td><code>claude -p</code> recibe el resumen y devuelve la nota, con las reglas de <code>mcp/note_format.md</code> y tu <code>style.md</code>.</td></tr>
           <tr><th>4. Tú revisas</th><td><code>mcp/confirm.py</code>: AppleScript en macOS, <code>zenity</code> en Linux, Windows Forms en Windows.</td></tr>
           <tr><th>5. FreshBooks</th><td><code>mcp/freshbooks.py</code> crea las dos entradas con la API de FreshBooks (OAuth2).</td></tr>
-          <tr><th>También cuando quieras</th><td>Los comandos son skills del plugin que llaman al servidor MCP local (<code>mcp/server.py</code>).</td></tr>
-          <tr><th>Guardado en tu computadora</th><td><code>config.env</code>, <code>style.md</code> y los borradores en <code>~/.config/timesheet</code> (<code>%APPDATA%\timesheet</code> en Windows). La llave va en el Keychain en macOS, en un archivo con permisos 600 en Linux y cifrada con DPAPI en Windows.</td></tr>
+          <tr><th>También cuando quieras</th><td>Los comandos son skills del plugin que llaman al servidor MCP local (<code>mcp/server.py</code>). <code>edit</code> guarda tu versión con <code>timesheet_save_draft</code>, sin publicar.</td></tr>
+          <tr><th>Guardado en tu computadora</th><td><code>config.env</code>, <code>style.md</code>, los borradores y <code>adjustments.jsonl</code> (tus correcciones, que se suman a las instrucciones de la nota) en <code>~/.config/timesheet</code> (<code>%APPDATA%\timesheet</code> en Windows). La llave va en el Keychain en macOS, en un archivo con permisos 600 en Linux y cifrada con DPAPI en Windows.</td></tr>
           </table>
         </details>
       </div>

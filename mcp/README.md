@@ -48,6 +48,7 @@ En Claude Code, el prompt `/mcp__timesheet__daily_note` hace todo el flujo: arma
 | `timesheet_hours` | Horas por día entre dos fechas (ok / partial / missing / off) |
 | `timesheet_entries` | Entradas de FreshBooks de un día |
 | `timesheet_pending` | Borradores que esperan confirmación |
+| `timesheet_save_draft` | Guarda la versión del usuario como borrador, sin publicar; si se publica con cambios, sirve de ejemplo para las próximas notas |
 | `timesheet_undo` | Borra las entradas que creó la herramienta ese día |
 
 Prompt: `daily_note` (argumento opcional `date`).
@@ -59,7 +60,7 @@ Prompt: `daily_note` (argumento opcional `date`).
 | `server.py` | Servidor MCP (stdio, JSON-RPC) |
 | `digest.py` | Lee `~/.claude/projects/**/*.jsonl` y resume la actividad de un día; redacta secretos e ignora las propias peticiones de timesheet |
 | `note_format.md` | Reglas de la nota (fuente única para el MCP, la skill y el flujo programado) |
-| `notes.py` | Combina reglas y ejemplos de estilo; arma el prompt del flujo programado |
+| `notes.py` | Combina reglas, ejemplos de estilo y las correcciones recientes del usuario (`adjustments.jsonl`); arma el prompt del flujo programado |
 | `freshbooks.py` | Cliente de la API de FreshBooks y CLI (`auth`, `discover`, `list`, `hours`, `post`, `undo`) |
 | `confirm.py` | Diálogo de confirmación y avisos: AppleScript (macOS), `zenity` (Linux), Windows Forms (Windows) o terminal |
 | `scheduler.py` | Ejecución diaria: launchd, timer de systemd de usuario o Programador de tareas |
