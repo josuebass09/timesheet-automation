@@ -1,8 +1,10 @@
-# timesheet-automation
+# Timesheet for FreshBooks
 
 <img src=".claude-plugin/icon.png" alt="" width="96">
 
-Plugin de Claude Code que registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
+**Timesheet for FreshBooks** (`freshbooks-timesheet`) es un plugin de Claude Code que registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
+
+Este repositorio (`timesheet-automation`) es también su marketplace: el plugin se instala como `freshbooks-timesheet@timesheet-automation`.
 
 No es un producto oficial de FreshBooks ni está afiliado a FreshBooks.
 
