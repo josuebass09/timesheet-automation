@@ -1,5 +1,7 @@
 # timesheet-automation
 
+<img src=".claude-plugin/icon.png" alt="" width="96">
+
 Plugin de Claude Code que registra las horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
 
 Cada día crea dos entradas de tiempo:
@@ -130,3 +132,5 @@ claude plugin validate .
 ## Licencia
 
 [MIT](LICENSE)
+
+El ícono usa `clock-check` de [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna; ver [.claude-plugin/icon-LICENSE.txt](.claude-plugin/icon-LICENSE.txt)).
