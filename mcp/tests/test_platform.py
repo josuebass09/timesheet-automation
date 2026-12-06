@@ -43,11 +43,14 @@ class LockTest(unittest.TestCase):
 class ConfirmParseTest(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(confirm._parse("PUBLISH\r\nTickets: A\r\n\r\nPR reviews: #1", "x"),
-                         ("publish", "Tickets: A\nPR reviews: #1"))
+                         ("publish", "Tickets: A\n\nPR reviews: #1"))
         self.assertEqual(confirm._parse("SKIP", "x"), ("skip", "x"))
         self.assertEqual(confirm._parse("LATER", "x"), ("later", "x"))
         self.assertEqual(confirm._parse("LATER\r\nTickets: edited\r\n", "x"), ("later", "Tickets: edited"))
         self.assertEqual(confirm._parse("PUBLISH\n   ", "x"), ("later", "x"))
+        # Sections stay apart: single blank lines are kept, runs of them collapse, bullets stay.
+        self.assertEqual(confirm.normalize("\n Ticket Work \n-  PROJ-1:  fix\n\n\n\nOthers\n- docs\n\n"),
+                         "Ticket Work\n- PROJ-1: fix\n\nOthers\n- docs")
 
     def test_zenity_two_steps_keep_edits(self):
         def done(code, out=""):

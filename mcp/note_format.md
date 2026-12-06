@@ -2,27 +2,30 @@
 
 Turn the activity digest into the note for the FreshBooks "General" entry.
 
-## Categories
+## What to cover
 
-Sort the day's **work** into these categories, in this order, and leave out empty ones:
+Sort the day's **work** into these sections, in this order, and leave out empty ones:
 
-| Line label | What goes there |
+| Section | What goes there |
 |---|---|
-| `Tickets:` | Implementation and bug fixes: ticket key + what was done (tests, PR opened) |
-| `PR reviews:` | PRs reviewed or peer reviewed: `#N (focus)` |
-| `On-call:` | Alerts, incidents, production debugging, described generically |
-| `Refinement:` | Ticket refinement, acceptance criteria, estimates, planning |
-| `Research:` | Investigations, spikes, comparing approaches, reading docs |
-| `Other:` | Work that fits nowhere else (deploys, docs, meetings) |
+| Ticket Work | What was built or fixed: ticket key + what was done (tests, PR opened) |
+| Reviews | Code and peer reviews, with the reviewed PR numbers: `#123, #124` |
+| On-Call | Alerts, incidents, production debugging, described generically |
+| Refinement | Ticket refinement, acceptance criteria, estimates, planning |
+| Investigation | Research, spikes, comparing approaches, reading docs |
+| Others | Work that fits nowhere else (deploys, docs, meetings) |
 
-## Rules
+## How to write it
 
-- Write in the digest's `note_language`.
-- One line per category: `Label: item; item`. Items are short fragments, not sentences, with no final period.
-- Each line stays under about 120 characters; merge or trim minor items.
-- Ticket keys as `PROJ-123`, PRs as `#123`, details in parentheses: `#805 (error handling)`.
+- Follow the style examples below: their layout, section names, bullets, person, wording, ticket and PR notation, and length. Where the examples and this section differ, the examples win.
+- Keep each line under about 150 characters; merge or trim minor items.
 - Weight topics by `active_minutes`; drop trivial items.
+
+## Always
+
+- Plain text only. FreshBooks shows the note exactly as typed, so no Markdown: no `**`, backticks or `#` headings.
+- Write in the digest's `note_language`, even when the examples use another language.
 - Only work sessions. Ignore personal projects, personal tool setup, games, banking and similar.
 - **Never include** secrets, tokens, credentials, internal URLs, hostnames, customer names or data, or incident details beyond a generic description.
-- Never invent work that is not in the digest.
+- Never invent work that is not in the digest. Take only the format from the examples, never their content.
 - If there is no work activity, the day is skipped (no note).

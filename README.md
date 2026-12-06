@@ -14,14 +14,23 @@ Funciona solo en **Claude Code** (terminal, extensiones de IDE o la pestaña Cod
 2. Abre una ventana con el resumen, que puedes editar.
 3. Si presionas **Publish**, crea dos entradas en FreshBooks:
    - **Standup**: la reunión diaria, 30 min. El nombre lo eliges tú, por ejemplo "Acme Standup".
-   - **General**: el resumen del día, 7.5 h, con una línea por categoría:
+   - **General**: el resumen del día, 7.5 h, por secciones y en el estilo de tus ejemplos:
 
 ```
-Tickets: PROJ-1423 webhook retry with backoff, tests, PR opened
-PR reviews: #805 (error handling), #809 (date picker)
-On-call: latency alert in notifications service, root cause + summary
-Refinement: PROJ-1450, PROJ-1451 acceptance criteria, estimates
-Research: Postgres SKIP LOCKED vs advisory locks
+Ticket Work
+- PROJ-1423: Implemented webhook retry with backoff, including tests; opened PR.
+
+Reviews
+- Conducted code and peer reviews: #805, #809, #812
+
+On-Call
+- Analyzed a latency alert in the notifications service; identified the root cause and wrote a summary.
+
+Refinement
+- Defined acceptance criteria and estimates for PROJ-1450 and PROJ-1451.
+
+Investigation
+- Compared caching strategies to reduce API response times.
 ```
 
 ## Instalación y configuración
@@ -214,7 +223,7 @@ Todo vive en la carpeta de configuración, fuera del plugin, así que las actual
 | Windows | `%APPDATA%\timesheet` | `%APPDATA%\timesheet\timesheet.log` |
 
 En esa carpeta:
-- `style.md`: pon 1 o 2 notas tuyas para que la redacción se parezca a la tuya. Las reglas de la nota están en `mcp/note_format.md`.
+- `style.md`: pon 1 o 2 notas tuyas. Claude sigue su formato y su forma de escribir; de las reglas de `mcp/note_format.md` solo mantiene las secciones, el texto plano (FreshBooks no muestra Markdown), el idioma y lo que nunca debe incluir.
 - `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
 - `adjustments.jsonl`: tus correcciones a las notas publicadas, de donde aprende el plugin. Bórralo para empezar de cero.
 - `config.env`: las opciones de esta tabla.

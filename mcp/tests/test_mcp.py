@@ -99,7 +99,7 @@ class ServerExtrasTest(FlowBase):
         with mock.patch.dict(os.environ, {"TIMESHEET_CONFIG": str(Path(self.tmp.name) / "none.env")}):
             out = json.loads(self.server().tool("timesheet_digest", {"date": "2026-12-02"}))
             empty = self.server().tool("timesheet_digest", {"date": "2026-12-03"})
-        self.assertIn("Tickets:", out["instructions"])
+        self.assertIn("Never invent work", out["instructions"])
         self.assertEqual(out["activity"]["sessions"][0]["prompts"], ["review PR 9"])
         self.assertIn("No Claude Code sessions", empty)
 
