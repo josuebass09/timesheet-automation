@@ -8,6 +8,11 @@
 
 It works only in **Claude Code** (the terminal, the IDE extensions or the Code tab of the desktop app), on **macOS, Linux and Windows**. It is not an official FreshBooks product and it is not affiliated with FreshBooks.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.png">
+  <img src="docs/flow-light.png" width="100%" alt="How your hours get logged: at 17:30 the plugin reads your Claude Code sessions, Claude writes the note, you review it in a window, and only when you press Publish are the standup and the day's work saved in FreshBooks.">
+</picture>
+
 **What it does.** Monday to Friday at 17:30:
 
 1. It reads your Claude Code sessions for the day, and Claude writes a summary.
@@ -233,7 +238,7 @@ Each plugin version lives in its own folder, so the daily task runs `run.py`, wh
 | Linux | systemd user timer `timesheet-automation.timer` | `zenity`; without it, the draft is kept as pending | `notify-send` |
 | Windows | Task Scheduler task `timesheet-automation` | Windows Forms (PowerShell) | Windows notification |
 
-A diagram of the whole flow is in [docs/architecture.html](docs/architecture.html).
+A diagram of the whole flow is in [docs/architecture.html](docs/architecture.html). The diagram at the top of this README is made from [docs/flow.html](docs/flow.html).
 
 ### Tests
 
