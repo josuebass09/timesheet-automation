@@ -21,16 +21,46 @@ import confirm
 import digest
 import freshbooks as fb
 import launcher
+import login
 import notes
 import scheduler
 import timesheet
 import ts_config
 
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
-SERVER_INFO = {"name": "timesheet", "version": "1.3.0"}
+SERVER_INFO = {"name": "timesheet", "version": "1.4.0"}
 DATE_PROP = {"type": "string", "description": "Local date YYYY-MM-DD"}
 
 TOOLS = [
+    {
+        "name": "timesheet_login",
+        "description": "Sign in to FreshBooks in the user's browser. Opens the FreshBooks sign-in page and waits "
+                       "up to ~2 minutes for the user to approve; tokens go to the OS keychain and never into "
+                       "this conversation. If it returns 'waiting', tell the user to finish in the browser (show "
+                       "the link if the browser did not open) and call it again. Pass restart=true to sign in "
+                       "with a different account.",
+        "inputSchema": {"type": "object", "properties": {
+            "restart": {"type": "boolean", "description": "Start a new sign-in even if one is pending or done"}}},
+    },
+    {
+        "name": "timesheet_discover",
+        "description": "After signing in: the user's FreshBooks businesses with the projects and services they "
+                       "can log time to. Show them and ask which business, project, standup service and General "
+                       "service to use, then call timesheet_configure.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "timesheet_configure",
+        "description": "Save the user's choices from timesheet_discover (ids as listed there) and optionally the "
+                       "standup entry name. Validates the ids against the user's FreshBooks account.",
+        "inputSchema": {"type": "object", "properties": {
+            "business_id": {"type": "string"},
+            "project_id": {"type": "string", "description": "Optional; empty when time is not tied to a project"},
+            "standup_service_id": {"type": "string", "description": "Service for the standup entry"},
+            "general_service_id": {"type": "string", "description": "Service for the General entry"},
+            "standup_note": {"type": "string", "description": "Name of the standup entry, e.g. 'Acme Standup'"}},
+            "required": ["business_id", "standup_service_id", "general_service_id"]},
+    },
     {
         "name": "timesheet_status",
         "description": "Setup and state check: whether FreshBooks is authorized, which config values are "
@@ -101,7 +131,8 @@ PROMPTS = [
 
 
 BASE_INSTRUCTIONS = (
-    "Timesheet tools for FreshBooks. To draft a day's note call timesheet_digest, write the note from its "
+    "Timesheet tools for FreshBooks. If FreshBooks is not connected, call timesheet_login (browser sign-in), "
+    "then timesheet_discover and timesheet_configure. To draft a day's note call timesheet_digest, write the note from its "
     "instructions, show it, then call timesheet_submit; submissions always open a confirmation dialog. "
     "To change a draft without publishing, call timesheet_save_draft with the user's version. "
     "When something fails, call timesheet_status and relay its next_steps."
@@ -159,9 +190,13 @@ class Server:
         if not setup_done:
             steps.append("Run /freshbooks-timesheet:setup")
         if not authorized:
-            steps.append(f"In a terminal: {fb_cli} auth")
+            if cfg.get("FB_AUTH_RELAY"):
+                steps.append("Sign in to FreshBooks: call timesheet_login (or run /freshbooks-timesheet:login)")
+            else:
+                steps.append(f"In a terminal, sign in with your own FreshBooks app: {fb_cli} auth")
         if missing:
-            steps.append(f"Run {fb_cli} discover and set {', '.join(missing)} in {ts_config.config_path()}")
+            steps.append("Choose the business, project and services: call timesheet_discover, ask the user, "
+                         "then timesheet_configure")
         return {
             "ready": authorized and not missing,
             "setup_done": setup_done,
@@ -184,6 +219,31 @@ class Server:
             "next_steps": steps,
         }
 
+    def login(self, restart: bool) -> str:
+        client = self.flow.client
+        if not restart:
+            try:
+                signed_in = bool(client.store.load().get("refresh_token"))
+            except Exception:
+                signed_in = False
+            if signed_in:
+                return ("Already signed in to FreshBooks. Call timesheet_login with restart=true only if the "
+                        "user wants to switch accounts.")
+        result = login.run(self.cfg, client, restart=restart)
+        status = result["status"]
+        if status == "signed_in":
+            who = " ".join(x for x in (result.get("name"), f"<{result['email']}>" if result.get("email") else "") if x)
+            return (f"Signed in to FreshBooks as {who or 'the user'}. Next: call timesheet_discover and ask the "
+                    "user which business, project and services to use.")
+        if status == "waiting":
+            hint = ("The browser did not open; give the user this link: " if not result["browser_opened"]
+                    else "If no browser tab appeared, give the user this link: ")
+            return ("Waiting for the user to sign in to FreshBooks in the browser. " + hint + result["url"] +
+                    " — then call timesheet_login again.")
+        if status == "expired":
+            return "The sign-in link expired. Call timesheet_login again to open a new one."
+        raise RuntimeError(f"FreshBooks sign-in failed: {result.get('error')}")
+
     def tool(self, name: str, args: dict) -> str:
         def day(key: str, default: date | None = None) -> date:
             value = args.get(key)
@@ -194,6 +254,19 @@ class Server:
             return date.fromisoformat(value)
 
         today = date.today()
+        if name == "timesheet_login":
+            return self.login(bool(args.get("restart")))
+        if name == "timesheet_discover":
+            return json.dumps(fb.discover(self.flow.client), ensure_ascii=False, indent=1)
+        if name == "timesheet_configure":
+            found = fb.discover(self.flow.client)
+            values = fb.choose(found, args.get("business_id"), args.get("standup_service_id"),
+                               args.get("general_service_id"), args.get("project_id"))
+            if str(args.get("standup_note") or "").strip():
+                values["STANDUP_NOTE"] = str(args["standup_note"]).strip()
+            path = ts_config.update_config(values)
+            self.cfg, self._flow = ts_config.load_config(), None
+            return f"Saved to {path}: " + ", ".join(f"{k}={v}" for k, v in values.items() if v)
         if name == "timesheet_status":
             return json.dumps(self.status(), indent=1)
         if name == "timesheet_digest":

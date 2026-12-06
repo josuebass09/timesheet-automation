@@ -31,6 +31,9 @@ DEFAULTS = {
     "DAY_START": "09:00",
     "SCHEDULE_TIME": "17:30",
     "FB_REDIRECT_URI": "https://localhost/callback",
+    # Sign-in relay (worker/) that holds the shared FreshBooks app's secret. To use your own FreshBooks
+    # app instead, sign in with `freshbooks.py auth`: those tokens never go through the relay.
+    "FB_AUTH_RELAY": "https://freshbooks-timesheet-auth.josuebass09.workers.dev",
     "TIMESHEET_LANG": "English",
     "BACKFILL_DAYS": "3",
     "CONFIRM_TIMEOUT": "1800",
@@ -72,6 +75,29 @@ def load_config() -> dict:
         if key.startswith(ENV_PREFIXES) and value:
             cfg[key] = value
     return cfg
+
+
+def update_config(values: dict) -> Path:
+    """Set KEY=VALUE lines in config.env, keeping comments and every other line as they are."""
+    for key, value in values.items():
+        if not key.replace("_", "").isalnum() or any(c in str(value) for c in '"\n\r'):
+            raise ValueError(f"invalid config value for {key}")
+    path = config_path()
+    lines = read_text(path).splitlines() if path.exists() else []
+    pending = dict(values)
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+        if key in pending:
+            lines[i] = _config_line(key, pending.pop(key))
+    lines += [_config_line(k, v) for k, v in pending.items()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_text(path, "\n".join(lines) + "\n")
+    return path
+
+
+def _config_line(key: str, value) -> str:
+    value = str(value)
+    return f'{key}="{value}"' if any(c in value for c in " #'") else f"{key}={value}"
 
 
 def claude_projects_dir() -> Path:

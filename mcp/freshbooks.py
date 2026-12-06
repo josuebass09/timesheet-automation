@@ -2,7 +2,8 @@
 """Minimal FreshBooks time-tracking client (stdlib only).
 
 Subcommands:
-    auth                       One-time OAuth setup (stores tokens in Keychain / token file)
+    login                      Sign in through the browser (plugin's auth relay; no FreshBooks app needed)
+    auth                       Sign in with your own FreshBooks app (client id + secret)
     discover                   Print business, identity, project and service ids
     list   [--date D]          List your time entries for a local date
     hours  [--from D] [--to D] Hours per day with missing / partial workdays (default: this week)
@@ -211,16 +212,23 @@ class Client:
         with token_lock():
             tok = self.store.load()
             if not tok.get("refresh_token"):
-                raise FreshBooksError("no tokens stored; run `freshbooks.py auth` first")
+                raise FreshBooksError("not signed in to FreshBooks; run /freshbooks-timesheet:login "
+                                      "(or `freshbooks.py login` in a terminal)")
             if not force_refresh and tok.get("access_token") and tok.get("expires_at", 0) > time.time() + 300:
                 return tok["access_token"]
-            resp = http_json("POST", TOKEN_URL, {
-                "grant_type": "refresh_token",
-                "client_id": tok["client_id"],
-                "client_secret": tok["client_secret"],
-                "refresh_token": tok["refresh_token"],
-                "redirect_uri": tok["redirect_uri"],
-            }, opener=self.opener)
+            if tok.get("relay"):  # signed in through the plugin's relay, which adds the client secret
+                resp = http_json("POST", f"{tok['relay']}/token", {
+                    "grant_type": "refresh_token",
+                    "refresh_token": tok["refresh_token"],
+                }, opener=self.opener)
+            else:  # the user's own FreshBooks app (`freshbooks.py auth`)
+                resp = http_json("POST", TOKEN_URL, {
+                    "grant_type": "refresh_token",
+                    "client_id": tok["client_id"],
+                    "client_secret": tok["client_secret"],
+                    "refresh_token": tok["refresh_token"],
+                    "redirect_uri": tok["redirect_uri"],
+                }, opener=self.opener)
             self._store_token_response(tok, resp)
             return resp["access_token"]
 
@@ -245,6 +253,16 @@ class Client:
         with token_lock():
             self._store_token_response(
                 {"client_id": client_id, "client_secret": client_secret, "redirect_uri": redirect_uri}, resp)
+
+    def exchange_relay_code(self, relay: str, code: str, verifier: str) -> None:
+        """Browser sign-in (login.py): the relay adds the client secret; we prove the PKCE verifier."""
+        resp = http_json("POST", f"{relay}/token", {
+            "grant_type": "authorization_code",
+            "code": code,
+            "code_verifier": verifier,
+        }, opener=self.opener)
+        with token_lock():
+            self._store_token_response({"relay": relay}, resp)
 
     # api
     def call(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> dict:
@@ -449,30 +467,96 @@ def cmd_auth(cfg: dict, client: Client, _args) -> int:
     return 0
 
 
-def cmd_discover(cfg: dict, client: Client, _args) -> int:
+def discover(client: Client) -> dict:
+    """Who is signed in, and the businesses, projects and services they can log time to."""
     me = client.me()
-    identity = me.get("identity_id") or me.get("id")
-    print(f"identity_id: {identity}  ({me.get('first_name', '')} {me.get('last_name', '')}, {me.get('email', '')})")
+    out = {
+        "identity_id": me.get("identity_id") or me.get("id"),
+        "name": f"{me.get('first_name', '')} {me.get('last_name', '')}".strip(),
+        "email": me.get("email", ""),
+        "businesses": [],
+    }
     for m in me.get("business_memberships") or []:
         biz = m.get("business") or {}
-        print(f"\nbusiness_id: {biz.get('id')}  name: {biz.get('name')}  role: {m.get('role')}")
-        bid = biz.get("id")
-        if not bid:
+        if not biz.get("id"):
             continue
-        for label, fetch, name_key in (("services", client.services, "name"),
-                                       ("projects", client.projects, "title")):
+        entry = {"id": biz["id"], "name": biz.get("name"), "role": m.get("role")}
+        for label, fetch, fields in (("projects", client.projects, ("id", "title", "client_id")),
+                                     ("services", client.services, ("id", "name"))):
             try:
-                items = fetch(bid)
+                entry[label] = [{k: item.get(k) for k in fields} for item in fetch(biz["id"])]
             except FreshBooksError as err:
-                print(f"  {label}: unavailable ({err})")
+                entry[label] = []
+                entry[f"{label}_error"] = str(err)
+        out["businesses"].append(entry)
+    return out
+
+
+CONFIG_KEYS = ("FB_BUSINESS_ID", "FB_IDENTITY_ID", "FB_PROJECT_ID", "FB_BILL_CLIENT_ID",
+               "FB_SERVICE_MEETING_ID", "FB_SERVICE_GENERAL_ID")
+
+
+def choose(found: dict, business_id, standup_service_id, general_service_id, project_id=None) -> dict:
+    """Validate the user's picks against `discover()` and return the config.env values to write."""
+    def same(a, b) -> bool:
+        return str(a) == str(b)
+
+    biz = next((b for b in found["businesses"] if same(b["id"], business_id)), None)
+    if biz is None:
+        names = ", ".join(f"{b['id']} ({b['name']})" for b in found["businesses"]) or "none"
+        raise FreshBooksError(f"business {business_id} is not one of yours: {names}")
+    values = {"FB_BUSINESS_ID": str(biz["id"]), "FB_IDENTITY_ID": str(found["identity_id"] or ""),
+              "FB_PROJECT_ID": "", "FB_BILL_CLIENT_ID": ""}
+    if project_id not in (None, ""):
+        project = next((p for p in biz["projects"] if same(p["id"], project_id)), None)
+        if project is None and biz["projects"]:
+            raise FreshBooksError(f"project {project_id} is not in {biz['name']}")
+        values["FB_PROJECT_ID"] = str(project_id)
+        values["FB_BILL_CLIENT_ID"] = str((project or {}).get("client_id") or "")
+    for key, service_id in (("FB_SERVICE_MEETING_ID", standup_service_id),
+                            ("FB_SERVICE_GENERAL_ID", general_service_id)):
+        if service_id in (None, ""):
+            raise FreshBooksError(f"{key} is required")
+        if biz["services"] and not any(same(s["id"], service_id) for s in biz["services"]):
+            raise FreshBooksError(f"service {service_id} is not in {biz['name']}")
+        values[key] = str(service_id)
+    return values
+
+
+def cmd_discover(cfg: dict, client: Client, _args) -> int:
+    found = discover(client)
+    print(f"identity_id: {found['identity_id']}  ({found['name']}, {found['email']})")
+    for biz in found["businesses"]:
+        print(f"\nbusiness_id: {biz['id']}  name: {biz['name']}  role: {biz['role']}")
+        for label, name_key in (("services", "name"), ("projects", "title")):
+            if f"{label}_error" in biz:
+                print(f"  {label}: unavailable ({biz[label + '_error']})")
                 continue
             print(f"  {label}:")
-            for item in items:
+            for item in biz[label]:
                 extra = f" client_id={item.get('client_id')}" if label == "projects" else ""
                 print(f"    {item.get('id'):>10}  {item.get(name_key)}{extra}")
     print("\nFill config.env with FB_BUSINESS_ID, FB_IDENTITY_ID, FB_PROJECT_ID,"
           " FB_SERVICE_MEETING_ID, FB_SERVICE_GENERAL_ID.")
     return 0
+
+
+def cmd_login(cfg: dict, client: Client, _args) -> int:
+    import login  # local: keeps http.server out of the scheduled run
+
+    print("Opening FreshBooks in your browser…")
+    shown = False
+    while True:
+        result = login.run(cfg, client, wait_seconds=30)
+        if result["status"] == "waiting":
+            if not result["browser_opened"] and not shown:
+                print(f"Open this link to sign in:\n{result['url']}")
+                shown = True
+            continue
+        if result["status"] == "signed_in":
+            print(f"✓ Signed in as {result['name']} {result['email']}. Next: `freshbooks.py discover`")
+            return 0
+        raise FreshBooksError(result.get("error") or "the sign-in link expired; run `login` again")
 
 
 def cmd_list(cfg: dict, client: Client, args) -> int:
@@ -519,6 +603,7 @@ def cmd_undo(cfg: dict, client: Client, args) -> int:
 def main(argv: list | None = None) -> int:
     ap = argparse.ArgumentParser(description="FreshBooks time entries")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("login")
     sub.add_parser("auth")
     sub.add_parser("discover")
     for name in ("list", "post", "undo"):
@@ -537,7 +622,7 @@ def main(argv: list | None = None) -> int:
     hp.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     cfg = load_config()
-    handlers = {"auth": cmd_auth, "discover": cmd_discover, "list": cmd_list, "hours": cmd_hours,
+    handlers = {"login": cmd_login, "auth": cmd_auth, "discover": cmd_discover, "list": cmd_list, "hours": cmd_hours,
                 "post": cmd_post, "undo": cmd_undo}
     try:
         return handlers[args.cmd](cfg, Client(cfg), args)

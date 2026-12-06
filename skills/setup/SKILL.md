@@ -1,6 +1,6 @@
 ---
 name: setup
-description: One-time setup of the timesheet plugin - local config, FreshBooks authorization, entry ids and the daily schedule (macOS, Linux, Windows).
+description: One-time setup of the timesheet plugin - local config, FreshBooks sign-in in the browser, project and services, and the daily schedule (macOS, Linux, Windows).
 disable-model-invocation: true
 ---
 
@@ -20,7 +20,9 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
 
    It creates the config folder (`~/.config/timesheet` on macOS and Linux, `%APPDATA%\timesheet` on Windows) with config.env, style.md and holidays.txt, writes the launcher `run.py`, and installs the daily schedule: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows. Running it again is safe. Report any line that starts with ✗, and any • warning about `zenity`, `notify-send` or the graphical session (Linux): explain how to fix it and offer to run the command again afterwards.
 
-3. **FreshBooks authorization (interactive).** The user needs an app from https://my.freshbooks.com/#/developer with redirect URI `https://localhost/callback`. Ask them to run this in a terminal, because it asks for the client secret:
+3. **Sign in to FreshBooks.** Tell the user a FreshBooks tab is about to open in their browser, where they sign in and press **Allow**. Call `timesheet_login`. If it returns "waiting", show the link in case no tab opened, wait until they say they finished and call it again. Never ask for passwords, codes or tokens in the chat.
+
+   Only if `timesheet_login` says browser sign-in is not available: the user needs their own app from https://my.freshbooks.com/#/developer with redirect URI `https://localhost/callback`. Ask them to run this in a terminal, because it asks for the client secret, and wait until they say it finished:
 
    ```bash
    "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" auth
@@ -28,15 +30,7 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
 
    On Windows, show the PowerShell form: the same command with `& ` in front, because PowerShell needs it to run a quoted path.
 
-   Wait until they say it finished.
-
-4. **Entry ids.** Run:
-
-   ```bash
-   "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/mcp/freshbooks.py" discover
-   ```
-
-   Show the businesses, projects and services it lists, and ask which ones to use for the business, the project, the standup service and the General service. Write `FB_BUSINESS_ID`, `FB_IDENTITY_ID`, `FB_PROJECT_ID`, `FB_SERVICE_MEETING_ID` and `FB_SERVICE_GENERAL_ID` into the `config.env` that `timesheet_status` reports as `config_file`. Change only those lines.
+4. **Business, project and services.** Call `timesheet_discover`. Show the businesses, and for the chosen one its projects and services. Ask which project to log time to, which service the standup uses and which the General entry uses. Call `timesheet_configure` with those ids; it checks them against the account and saves them.
 
 5. **Verify.** Call `timesheet_status` again; it should report `"ready": true` and `"schedule_installed": true`.
 

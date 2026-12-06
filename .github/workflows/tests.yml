@@ -68,6 +68,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Sign-in relay tests (Cloudflare Worker)
+        run: node --test worker/test/*.test.js
+
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 

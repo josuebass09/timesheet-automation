@@ -31,20 +31,11 @@ Research: Postgres SKIP LOCKED vs advisory locks
 Necesitas:
 - Claude Code con sesión iniciada, en la computadora donde trabajas. El plugin solo ve el trabajo hecho en Claude Code en esa computadora.
 - Python 3.9 o superior. No usa dependencias externas.
-- Una cuenta de FreshBooks que pueda crear una app de API. Algunas cuentas de miembro de equipo no pueden; lo sabrás en el paso siguiente.
+- Una cuenta de FreshBooks con acceso al proyecto donde registras tus horas. No hace falta crear nada en FreshBooks: el plugin abre su página de inicio de sesión en tu navegador.
 
 No funciona en el chat de claude.ai ni en Cowork, porque necesita un servidor MCP local y las sesiones de Claude Code guardadas en tu computadora.
 
-### Crea la app de FreshBooks
-
-Se hace una sola vez, en el navegador:
-
-1. Entra a https://my.freshbooks.com/#/developer y crea una app.
-2. Como *Redirect URI* pon `https://localhost/callback`.
-3. Activa los scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` y `user:clients:read`.
-4. Ten a mano el *Client ID* y el *Client Secret*: los pide la configuración guiada.
-
-Después sigue la guía de tu sistema: [macOS](#instalación-en-macos), [Linux](#instalación-en-linux) o [Windows](#instalación-en-windows).
+Sigue la guía de tu sistema: [macOS](#instalación-en-macos), [Linux](#instalación-en-linux) o [Windows](#instalación-en-windows).
 
 ### Instalación en macOS
 
@@ -73,14 +64,8 @@ Después sigue la guía de tu sistema: [macOS](#instalación-en-macos), [Linux](
 
    Te lleva por tres partes:
    - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `~/.config/timesheet` e instala el agente de launchd que corre de lunes a viernes a las 17:30.
-   - **Autorización de FreshBooks.** Te da un comando para Terminal como este:
-
-     ```bash
-     "/usr/bin/python3" "/Users/<usuario>/.claude/plugins/cache/.../mcp/freshbooks.py" auth
-     ```
-
-     Pega el *Client ID* y el *Client Secret*; el secret no se ve al pegarlo, es normal. Abre la URL que muestra y aprueba el acceso. El navegador falla al abrir `https://localhost/callback`: copia esa URL completa y pégala en Terminal. Los tokens quedan en tu llavero como `timesheet-freshbooks`.
-   - **Negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste. Te muestra tus negocios, proyectos y servicios para que elijas, y al final confirma que todo está listo.
+   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en tu llavero como `timesheet-freshbooks`.
+   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
 4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
 
@@ -127,14 +112,8 @@ Necesita un escritorio (GNOME, KDE, Cinnamon, etc.) con systemd.
 
    Te lleva por tres partes:
    - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `~/.config/timesheet` e instala el timer de systemd de usuario que corre de lunes a viernes a las 17:30. Si muestra avisos sobre `zenity`, `notify-send` o la sesión gráfica, resuélvelos y vuelve a ejecutarlo.
-   - **Autorización de FreshBooks.** Te da un comando para la terminal como este:
-
-     ```bash
-     "/usr/bin/python3" "/home/<usuario>/.claude/plugins/cache/.../mcp/freshbooks.py" auth
-     ```
-
-     Pega el *Client ID* y el *Client Secret* (Ctrl+Shift+V en la mayoría de las terminales); el secret no se ve al pegarlo, es normal. Abre la URL que muestra y aprueba el acceso. El navegador falla al abrir `https://localhost/callback`: copia esa URL completa y pégala en la terminal. Los tokens quedan en `~/.config/timesheet/tokens.json` con permisos 600. No están cifrados, así que conviene tener el disco cifrado.
-   - **Negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste. Te muestra tus negocios, proyectos y servicios para que elijas, y al final confirma que todo está listo.
+   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `~/.config/timesheet/tokens.json` con permisos 600. No están cifrados, así que conviene tener el disco cifrado.
+   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
 4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
 
@@ -179,14 +158,8 @@ Los comandos son para **PowerShell**. La versión para Windows todavía no se ha
 
    Te lleva por tres partes:
    - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `%APPDATA%\timesheet` y la tarea `timesheet-automation` del Programador de tareas, que corre de lunes a viernes a las 17:30.
-   - **Autorización de FreshBooks.** Te da un comando para PowerShell como este. Empieza con `&`, que PowerShell necesita para ejecutar una ruta entre comillas:
-
-     ```powershell
-     & "py" "C:\Users\<usuario>\.claude\plugins\cache\...\mcp\freshbooks.py" auth
-     ```
-
-     Pega el *Client ID* y el *Client Secret* (clic derecho o Ctrl+V); el secret no se ve al pegarlo, es normal. Abre la URL que muestra y aprueba el acceso. El navegador falla al abrir `https://localhost/callback`: copia esa URL completa y pégala en PowerShell. Los tokens quedan en `%APPDATA%\timesheet\tokens.dpapi`, cifrados con DPAPI para tu usuario de Windows.
-   - **Negocio, proyecto y servicios.** Vuelve a Claude Code y dile que terminaste. Te muestra tus negocios, proyectos y servicios para que elijas, y al final confirma que todo está listo.
+   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `%APPDATA%\timesheet\tokens.dpapi`, cifrados con DPAPI para tu usuario de Windows.
+   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
 4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
 
@@ -224,6 +197,7 @@ Comandos en Claude Code:
 | `/freshbooks-timesheet:edit [FECHA]` | Cambia la nota con tus palabras o las de Claude y la guarda como borrador, sin publicar |
 | `/freshbooks-timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
 | `/freshbooks-timesheet:setup` | Configuración inicial; se puede repetir |
+| `/freshbooks-timesheet:login` | Inicia sesión en FreshBooks desde el navegador, o cambia de cuenta |
 
 También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
 
@@ -306,9 +280,29 @@ python3 timesheet-automation/scripts/setup.py --with-mcp   # en Windows: py time
 
 Crea la configuración, instala la ejecución diaria y registra el MCP en Claude Code. En macOS, clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad del sistema impide que las tareas programadas lean esas carpetas.
 
-Después autoriza FreshBooks con `python3 timesheet-automation/mcp/freshbooks.py auth`, ejecuta `python3 timesheet-automation/mcp/freshbooks.py discover` y completa los `FB_*` de `config.env` a mano.
+Después inicia sesión con `python3 timesheet-automation/mcp/freshbooks.py login` y pídele a Claude que configure el timesheet: te muestra tus negocios, proyectos y servicios y guarda lo que elijas.
 
 El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
+
+#### Cómo inicia sesión en FreshBooks
+
+FreshBooks solo entrega tokens a apps que presentan un *client secret*, y un plugin que se instala desde un repo público no puede guardarlo. Por eso el inicio de sesión pasa por un relay pequeño en Cloudflare ([worker/](worker/README.md)), que guarda el secret de la app del plugin y no almacena nada. El relay lleva tu navegador a FreshBooks, devuelve el código a tu computadora y le agrega el secret al canjear o renovar el token. Los tokens quedan solo en tu computadora, y un código interceptado no sirve sin el verificador PKCE, que nunca sale de ella.
+
+#### Con tu propia app de FreshBooks
+
+Si prefieres no usar el relay:
+
+1. En https://my.freshbooks.com/#/developer crea una app con *Redirect URI* `https://localhost/callback` y los scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` y `user:clients:read`.
+2. Después del setup, ejecuta en una terminal:
+
+   ```bash
+   python3 "$(cat ~/.config/timesheet/app-root.txt)/mcp/freshbooks.py" auth                    # macOS y Linux
+   py "$(Get-Content $env:APPDATA\timesheet\app-root.txt)\mcp\freshbooks.py" auth          # Windows (PowerShell)
+   ```
+
+   Pega el *Client ID* y el *Client Secret*, abre la URL que muestra y aprueba el acceso. El navegador falla al abrir `https://localhost/callback`: copia esa URL completa y pégala en la terminal.
+
+Esos tokens se renuevan directamente con FreshBooks, sin pasar por el relay.
 
 #### Desde la terminal
 
@@ -330,6 +324,7 @@ La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuraci�
 | `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación y programación diaria. Ver [mcp/README.md](mcp/README.md) |
 | `skills/` | Los comandos `/freshbooks-timesheet:*` |
 | `scripts/setup.py` | Crea la configuración, el lanzador `run.py` y la ejecución diaria |
+| `worker/` | Relay de inicio de sesión en Cloudflare. Ver [worker/README.md](worker/README.md) |
 | `.claude-plugin/` | Manifiesto del plugin, opción `python_command` y marketplace |
 
 Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria ejecuta `run.py`, que lee en `app-root.txt` dónde está la versión instalada. El servidor MCP actualiza ese archivo cada vez que arranca. La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`; si ese día no hubo sesiones, no llama a Claude.
@@ -344,6 +339,7 @@ Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria 
 
 ```bash
 python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
+node --test worker/test/*.test.js
 claude plugin validate .
 ```
 
