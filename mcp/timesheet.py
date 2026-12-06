@@ -118,6 +118,13 @@ def list_pending() -> list:
 
 # ── Note generation ───────────────────────────────────────────────────────────
 
+# Text-only call: no tools, MCP servers, hooks or saved session, and a short system prompt instead of
+# Claude Code's own, so a note takes ~4k input tokens instead of ~40k.
+LEAN_FLAGS = ["--tools", "", "--strict-mcp-config", "--no-session-persistence",
+              "--settings", '{"disableAllHooks": true}',
+              "--system-prompt", "You write daily timesheet notes. Follow the user's instructions exactly "
+                                 "and reply only with the requested JSON."]
+
 def generate_note(cfg: dict, day: date) -> dict:
     """Build the activity digest and ask `claude -p` for the note.
 
@@ -131,21 +138,27 @@ def generate_note(cfg: dict, day: date) -> dict:
     cmd = [claude, "-p", "--output-format", "json"]
     if cfg.get("CLAUDE_MODEL"):
         cmd += ["--model", cfg["CLAUDE_MODEL"]]
-    try:
-        res = subprocess.run(cmd, cwd=str(Path.home()), input=notes.headless_prompt(activity, cfg),
-                             env=dict(os.environ, TIMESHEET_HEADLESS="1"),
-                             capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=600)
-    except FileNotFoundError:
-        raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
-    except subprocess.TimeoutExpired:
-        raise FlowError("claude -p timed out after 10 minutes")
+    prompt = notes.headless_prompt(activity, cfg)
+    res = _run_claude(cmd + LEAN_FLAGS, prompt, claude)
+    if res.returncode != 0:  # e.g. an older Claude Code without one of the lean flags
+        log(cfg, f"{day}: lean claude -p failed ({res.returncode}: {res.stderr.strip()[:200]}); retrying the plain call")
+        res = _run_claude(cmd, prompt, claude)
     if res.returncode != 0:
         raise FlowError(f"claude -p failed ({res.returncode}): {res.stderr.strip()[:300]}")
     try:
         return parse_note.extract(res.stdout)
     except (ValueError, json.JSONDecodeError) as err:
         raise FlowError(f"could not parse note: {err}")
+
+
+def _run_claude(cmd: list, prompt: str, claude: str) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(cmd, cwd=str(Path.home()), input=prompt, env=dict(os.environ, TIMESHEET_HEADLESS="1"),
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    except FileNotFoundError:
+        raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
+    except subprocess.TimeoutExpired:
+        raise FlowError("claude -p timed out after 10 minutes")
 
 
 # ── Flow ──────────────────────────────────────────────────────────────────────

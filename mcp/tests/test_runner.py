@@ -44,6 +44,8 @@ class CliTest(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         fake = self.dir / "claude"
         fake.write_text("#!/bin/bash\nd=\"$(dirname \"$0\")\"\necho \"$@\" >> \"$d/calls.txt\"\n"
+                        "if [ -e \"$d/old_cli\" ] && [[ \" $* \" == *\" --tools \"* ]]; then\n"
+                        "  echo \"error: unknown option '--tools'\" >&2; exit 1\nfi\n"
                         "cat > \"$d/prompt.txt\"\ncat \"$d/answer.json\"\n")
         fake.chmod(0o755)
         (self.dir / "config.env").write_text(f'CLAUDE_BIN={fake}\nSTANDUP_NOTE="Acme Standup"\nBACKFILL_DAYS=0\n')
@@ -80,6 +82,26 @@ class CliTest(unittest.TestCase):
         self.assertTrue(prompt.startswith("[timesheet-automation]"))
         self.assertIn("fix the flaky retry test in PROJ-3", prompt)
         self.assertIn("Never invent work", prompt)  # note_format instructions
+
+    def test_lean_call_with_sonnet_by_default(self):
+        res = self.run_cli("draft", "2026-11-30")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = (self.dir / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 1)
+        for flag in ("--model sonnet", "--tools", "--strict-mcp-config", "--no-session-persistence",
+                     "disableAllHooks", "--system-prompt"):
+            self.assertIn(flag, calls[0])
+
+    def test_older_cli_falls_back_to_the_plain_call(self):
+        (self.dir / "old_cli").touch()
+        res = self.run_cli("draft", "2026-11-30")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = (self.dir / "calls.txt").read_text().splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--tools", calls[0])
+        self.assertNotIn("--tools", calls[1])
+        self.assertIn("--model sonnet", calls[1])
+        self.assertEqual(json.loads(res.stdout)["entries"][1]["note"], "Tickets: PROJ-3 fix\nPR reviews: #12")
 
     def test_day_without_sessions_skips_without_calling_claude(self):
         res = self.run_cli("draft", "2026-12-01")

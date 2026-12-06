@@ -235,6 +235,7 @@ En esa carpeta:
 | `DAY_START` | `09:00` | Hora de inicio de las entradas |
 | `SCHEDULE_TIME` | `17:30` | Hora de la ejecución diaria; vuelve a ejecutar `/freshbooks-timesheet:setup` después de cambiarla |
 | `TIMESHEET_LANG` | `English` | Idioma de la nota |
+| `CLAUDE_MODEL` | `sonnet` | Modelo que redacta la nota en la ejecución diaria. `sonnet` usa el Sonnet más nuevo de tu Claude Code; vacío usa tu modelo por defecto |
 | `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
 | `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
 | `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |

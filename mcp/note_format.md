@@ -18,6 +18,8 @@ Sort the day's **work** into these sections, in this order, and leave out empty 
 ## How to write it
 
 - Follow the style examples below: their layout, section names, bullets, person, wording, ticket and PR notation, and length. Where the examples and this section differ, the examples win.
+- Reuse the examples' sentence for each section when it fits, and keep each item about as long as theirs. Leave out details the examples don't have, such as file names, PR titles or who asked.
+- Write PR numbers as `#123`, without the repository name, unless the examples show otherwise.
 - Keep each line under about 150 characters; merge or trim minor items.
 - Weight topics by `active_minutes`; drop trivial items.
 
