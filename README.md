@@ -8,10 +8,7 @@
 
 It works only in **Claude Code** (the terminal, the IDE extensions or the Code tab of the desktop app), on **macOS, Linux and Windows**. It is not an official FreshBooks product and it is not affiliated with FreshBooks.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.png">
-  <img src="docs/flow-light.png" width="100%" alt="How your hours get logged: at 17:30 the plugin reads your Claude Code sessions, Claude writes the note, you review it in a window, and only when you press Publish are the standup and the day's work saved in FreshBooks.">
-</picture>
+<img src="docs/flow-light.png" width="100%" alt="How your hours get logged: at 17:30 the plugin reads your Claude Code sessions, Claude writes the note, you review it in a window, and only when you press Publish are the standup and the day's work saved in FreshBooks.">
 
 **What it does.** Monday to Friday at 17:30:
 
