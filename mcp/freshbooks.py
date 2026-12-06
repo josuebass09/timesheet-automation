@@ -291,9 +291,9 @@ class Client:
         path = f"/timetracking/business/{business_id}/time_entries"
         out, page = [], 1
         while True:
+            # Without team=true FreshBooks returns only the signed-in user's entries, which is what we want.
+            # Filtering by identity_id would need team=true, and team members may not be allowed to use it.
             params = {"started_from": start, "started_to": end, "per_page": 100, "page": page}
-            if identity_id:
-                params["identity_id"] = identity_id
             resp = self.call("GET", path, params=params)
             out.extend(resp.get("time_entries", []))
             if page >= int((resp.get("meta") or {}).get("pages", 1) or 1):
