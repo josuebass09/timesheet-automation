@@ -76,7 +76,7 @@ Sigue la guía de tu sistema: [macOS](#instalación-en-macos), [Linux](#instalac
    - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en tu llavero como `timesheet-freshbooks`.
    - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
-4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
+4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
 
    ```bash
    launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
@@ -124,7 +124,7 @@ Necesita un escritorio (GNOME, KDE, Cinnamon, etc.) con systemd.
    - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `~/.config/timesheet/tokens.json` con permisos 600. No están cifrados, así que conviene tener el disco cifrado.
    - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
-4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
+4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
 
    ```bash
    systemctl --user start --no-block timesheet-automation.service
@@ -170,7 +170,7 @@ Los comandos son para **PowerShell**. La versión para Windows todavía no se ha
    - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `%APPDATA%\timesheet\tokens.dpapi`, cifrados con DPAPI para tu usuario de Windows.
    - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
 
-4. **Prueba.** `/freshbooks-timesheet:draft` muestra la nota de hoy sin publicar nada. Para lanzar la ejecución diaria ahora mismo:
+4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
 
    ```powershell
    Start-ScheduledTask -TaskName timesheet-automation
@@ -200,7 +200,7 @@ Comandos en Claude Code:
 
 | Comando | Qué hace |
 |---|---|
-| `/freshbooks-timesheet:draft [FECHA] [post]` | Escribe la nota del día; con `post` la manda a confirmación |
+| `/freshbooks-timesheet:draft [FECHA]` | Redacta la nota de ese día y la abre en la ventana de confirmación; por defecto, hoy |
 | `/freshbooks-timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
 | `/freshbooks-timesheet:confirm` | Revisa y confirma los borradores pendientes |
 | `/freshbooks-timesheet:edit [FECHA]` | Cambia la nota con tus palabras o las de Claude y la guarda como borrador, sin publicar |

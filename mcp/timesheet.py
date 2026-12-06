@@ -198,14 +198,20 @@ class Flow:
         return action
 
     def process_day(self, day: date, mode: str) -> str:
-        """mode: run | confirm | draft. Returns what happened, for logs and tests."""
+        """mode: run | confirm | draft | ask (a day the user asked for from Claude Code).
+
+        Returns what happened, for logs and tests.
+        """
         if not ts_config.is_workday(day, self.cfg):
             self.log(f"{day}: not a workday, skip")
             return "off"
         if mode == "run" and is_skipped(day):
             self.log(f"{day}: you skipped this day earlier")
             return "skipped-before"
-        if mode in ("run", "confirm") and fb.day_complete(self.existing(day), self.cfg["STANDUP_NOTE"]):
+        if mode == "ask" and is_skipped(day):
+            (pending_dir() / f"{day}.skip").unlink()
+            self.log(f"{day}: asked for again; the earlier Skip no longer applies")
+        if mode in ("run", "confirm", "ask") and fb.day_complete(self.existing(day), self.cfg["STANDUP_NOTE"]):
             clear_pending(day)
             self.log(f"{day}: already logged, skip")
             return "complete"

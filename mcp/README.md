@@ -46,6 +46,7 @@ En Claude Code, el prompt `/mcp__timesheet__daily_note` hace todo el flujo: arma
 | `timesheet_discover` | Negocios, proyectos y servicios de la cuenta |
 | `timesheet_configure` | Guarda el negocio, proyecto y servicios elegidos (los valida contra la cuenta) |
 | `timesheet_status` | Revisa la instalación: autorización de FreshBooks, ids faltantes, nombre del standup, borradores pendientes y próximos pasos |
+| `timesheet_draft_window` | Redacta la nota de un día como la ejecución diaria y la abre en la ventana de confirmación |
 | `timesheet_digest` | Resumen de las sesiones de Claude Code de un día, junto con las instrucciones para escribir la nota |
 | `timesheet_submit` | Abre el diálogo de confirmación con la nota editable; publica el standup y General solo con Publish |
 | `timesheet_hours` | Horas por día entre dos fechas (ok / partial / missing / off) |
