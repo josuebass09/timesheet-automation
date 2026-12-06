@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Timesheet for FreshBooks · Cómo funciona</title>
+  <title>Timesheet for FreshBooks · How it works</title>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -96,13 +96,13 @@
 <body>
   <div class="frame">
     <p class="eyebrow">Timesheet for FreshBooks</p>
-    <h1>Cómo funciona, paso a paso</h1>
-    <p class="lede">Cada día laboral el plugin prepara tu registro de horas a partir de lo que hiciste en Claude Code. Tú solo revisas y confirmas.</p>
+    <h1>How it works, step by step</h1>
+    <p class="lede">Every workday, the plugin prepares your time entry from what you did in Claude Code. You only review and confirm.</p>
 
     <div class="scroll">
     <svg viewBox="0 0 1120 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="timesheet-architecture-title timesheet-architecture-desc">
-      <title id="timesheet-architecture-title">Cómo funciona Timesheet for FreshBooks</title>
-      <desc id="timesheet-architecture-desc">Cinco pasos: a las 17:30 el plugin se activa, lee tus sesiones de Claude Code, Claude redacta la nota, tú la revisas y solo si presionas Publish se registra en FreshBooks; también puedes usar los comandos del plugin cuando quieras, y la configuración y tu llave de acceso se guardan en tu computadora.</desc>
+      <title id="timesheet-architecture-title">How Timesheet for FreshBooks works</title>
+      <desc id="timesheet-architecture-desc">Five steps: at 17:30 the plugin starts, reads your Claude Code sessions, Claude writes the note, you review it, and only if you press Publish is it logged in FreshBooks. You can also use the plugin commands at any time, and the config and your access key are stored on your computer.</desc>
       <defs>
         <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
         <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0d9488"/></marker>
@@ -117,14 +117,14 @@
       <path d="M 336,320 V 232" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
       <path d="M 768,232 V 320" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
       <path d="M 1032,320 V 232" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
-      <text x="348" y="280" class="label">mismo camino</text>
-      <text x="780" y="280" class="label">si eliges Later</text>
-      <text x="1044" y="280" class="label">tu llave</text>
+      <text x="348" y="280" class="label">same path</text>
+      <text x="780" y="280" class="label">if you pick Later</text>
+      <text x="1044" y="280" class="label">your key</text>
       <!-- callouts -->
-      <text x="560" y="64" class="callout" fill="#2d3142" text-anchor="middle">solo sale un resumen, sin secretos</text>
+      <text x="560" y="64" class="callout" fill="#2d3142" text-anchor="middle">only a summary leaves, no secrets</text>
       <path d="M 560,72 Q 560,96 560,116" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
       <circle cx="560" cy="116" r="2" fill="#2d3142"/>
-      <text x="896" y="92" class="callout" fill="#0d9488" text-anchor="middle">se publica solo si presionas Publish</text>
+      <text x="896" y="92" class="callout" fill="#0d9488" text-anchor="middle">posted only when you press Publish</text>
       <path d="M 896,100 Q 896,140 896,168" fill="none" stroke="rgba(13,148,136,0.55)" stroke-width="1" stroke-dasharray="4,3"/>
       <circle cx="896" cy="168" r="2" fill="#0d9488"/>
       <!-- steps -->
@@ -133,35 +133,35 @@
       <circle cx="48" cy="148" r="12" fill="#2d3142"/>
       <text x="48" y="152" class="num" text-anchor="middle">1</text>
       <g transform="translate(164,136)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></g>
-      <text x="36" y="192" class="name">Se activa solo</text>
-      <text x="36" y="212" class="sub">lunes a viernes, 17:30</text>
+      <text x="36" y="192" class="name">Starts on its own</text>
+      <text x="36" y="212" class="sub">Monday to Friday, 17:30</text>
       <rect x="244" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
       <rect x="244" y="120" width="184" height="112" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
       <circle cx="272" cy="148" r="12" fill="#2d3142"/>
       <text x="272" y="152" class="num" text-anchor="middle">2</text>
       <g transform="translate(388,136)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M9 13h6"/><path d="M9 17h4"/></g>
-      <text x="260" y="192" class="name">Lee tu día</text>
-      <text x="260" y="212" class="sub">sesiones de Claude Code</text>
+      <text x="260" y="192" class="name">Reads your day</text>
+      <text x="260" y="212" class="sub">Claude Code sessions</text>
       <rect x="468" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
       <rect x="468" y="120" width="184" height="112" rx="8" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="5,4"/>
       <circle cx="496" cy="148" r="12" fill="#2d3142"/>
       <text x="496" y="152" class="num" text-anchor="middle">3</text>
-      <text x="516" y="151" class="where">EN INTERNET</text>
+      <text x="516" y="151" class="where">ONLINE</text>
       <g transform="translate(612,136)" fill="none" stroke="#2e5aa8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 6.6l6.6 2.4l-6.6 2.4l-2.4 6.6l-2.4 -6.6l-6.6 -2.4l6.6 -2.4z"/></g>
-      <text x="484" y="192" class="name">Claude redacta</text>
-      <text x="484" y="212" class="sub">la nota del día</text>
+      <text x="484" y="192" class="name">Claude writes</text>
+      <text x="484" y="212" class="sub">the day's note</text>
       <rect x="692" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
       <rect x="692" y="120" width="184" height="112" rx="8" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1.4"/>
       <circle cx="720" cy="148" r="12" fill="#0d9488"/>
       <text x="720" y="152" class="num" text-anchor="middle">4</text>
       <g transform="translate(836,136)" fill="none" stroke="#0d9488" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/></g>
-      <text x="708" y="192" class="name">Tú revisas</text>
-      <text x="708" y="212" class="sub">editas y decides</text>
+      <text x="708" y="192" class="name">You review</text>
+      <text x="708" y="212" class="sub">edit and decide</text>
       <rect x="916" y="120" width="184" height="112" rx="8" fill="#f5f5f5"/>
       <rect x="916" y="120" width="184" height="112" rx="8" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="5,4"/>
       <circle cx="944" cy="148" r="12" fill="#2d3142"/>
       <text x="944" y="152" class="num" text-anchor="middle">5</text>
-      <text x="964" y="151" class="where">EN INTERNET</text>
+      <text x="964" y="151" class="where">ONLINE</text>
       <g transform="translate(1060,136)" fill="none" stroke="#2e5aa8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878"/></g>
       <text x="932" y="192" class="name">FreshBooks</text>
       <text x="932" y="212" class="sub">Standup + General</text>
@@ -169,52 +169,52 @@
       <rect x="20" y="320" width="408" height="96" rx="8" fill="#f5f5f5"/>
       <rect x="20" y="320" width="408" height="96" rx="8" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
       <g transform="translate(36,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5l-5 5"/><path d="M12 19l7 0"/></g>
-      <text x="76" y="356" class="name">También cuando quieras</text>
-      <text x="76" y="378" class="sub">Desde Claude Code: /freshbooks-timesheet:edit,</text>
-      <text x="76" y="394" class="sub">draft, hours, confirm y undo</text>
+      <text x="76" y="356" class="name">Or any time you want</text>
+      <text x="76" y="378" class="sub">From Claude Code: /freshbooks-timesheet:edit,</text>
+      <text x="76" y="394" class="sub">draft, hours, confirm and undo</text>
       <rect x="692" y="320" width="408" height="96" rx="8" fill="#f5f5f5"/>
       <rect x="692" y="320" width="408" height="96" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
       <g transform="translate(708,340)" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></g>
-      <text x="748" y="356" class="name">Guardado en tu computadora</text>
-      <text x="748" y="378" class="sub">Configuración, borradores con tus cambios,</text>
-      <text x="748" y="394" class="sub">tus correcciones y tu llave de FreshBooks</text>
+      <text x="748" y="356" class="name">Stored on your computer</text>
+      <text x="748" y="378" class="sub">Config, drafts with your changes,</text>
+      <text x="748" y="394" class="sub">your corrections and your FreshBooks key</text>
       <line x1="20" y1="448" x2="1100" y2="448" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
       <rect x="20" y="470" width="20" height="12" rx="3" fill="#ffffff" stroke="rgba(45,49,66,0.55)" stroke-width="1"/>
-      <text x="52" y="480" class="legend">En tu computadora</text>
+      <text x="52" y="480" class="legend">On your computer</text>
       <rect x="200" y="470" width="20" height="12" rx="3" fill="rgba(46,90,168,0.05)" stroke="rgba(46,90,168,0.55)" stroke-width="1" stroke-dasharray="3,2"/>
-      <text x="232" y="480" class="legend">En internet</text>
+      <text x="232" y="480" class="legend">Online</text>
       <rect x="380" y="470" width="20" height="12" rx="3" fill="rgba(13,148,136,0.08)" stroke="#0d9488" stroke-width="1"/>
-      <text x="412" y="480" class="legend">Tu decisión</text>
+      <text x="412" y="480" class="legend">Your decision</text>
       <rect x="560" y="470" width="20" height="12" rx="3" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-      <text x="592" y="480" class="legend">Datos guardados</text>
+      <text x="592" y="480" class="legend">Stored data</text>
       <path d="M 740,476 H 764" stroke="#0d9488" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
-      <text x="772" y="480" class="legend">Solo con Publish</text>
+      <text x="772" y="480" class="legend">Only with Publish</text>
       <path d="M 920,476 H 944" stroke="#4f5d75" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-      <text x="952" y="480" class="legend">Se guarda o se usa</text>
+      <text x="952" y="480" class="legend">Saved or used</text>
     </svg>
     </div>
 
     <div class="notes">
       <div class="card">
-        <h2>En pocas palabras</h2>
+        <h2>In short</h2>
         <ul>
-          <li><span class="accent">Nada se publica sin tu Publish.</span> Puedes editar la nota antes.</li>
-          <li>Si eliges <strong>Later</strong>, el borrador queda guardado con tus cambios y Claude Code te lo recuerda.</li>
-          <li>Las notas que publicas con cambios le enseñan al plugin cómo escribes: las siguientes salen más parecidas a las tuyas.</li>
-          <li>Solo salen de tu computadora el resumen del día, hacia Claude, y las dos entradas, hacia FreshBooks.</li>
+          <li><span class="accent">Nothing is posted without your Publish.</span> You can edit the note first.</li>
+          <li>If you pick <strong>Later</strong>, the draft is saved with your changes and Claude Code reminds you about it.</li>
+          <li>Notes you post with changes teach the plugin how you write, so the next ones sound more like you.</li>
+          <li>Only two things leave your computer: the day's summary, to Claude, and the two entries, to FreshBooks.</li>
         </ul>
       </div>
       <div class="card">
         <details>
-          <summary>Detalles técnicos</summary>
+          <summary>Technical details</summary>
           <table>
-          <tr><th>1. Se activa solo</th><td>launchd en macOS, timer de systemd en Linux, Programador de tareas en Windows. Ejecutan <code>run.py</code> en la carpeta de configuración.</td></tr>
-          <tr><th>2. Lee tu día</th><td><code>mcp/digest.py</code> lee <code>~/.claude/projects/*.jsonl</code> y arma un resumen sin secretos.</td></tr>
-          <tr><th>3. Claude redacta</th><td><code>claude -p</code> recibe el resumen y devuelve la nota, con las reglas de <code>mcp/note_format.md</code> y tu <code>style.md</code>.</td></tr>
-          <tr><th>4. Tú revisas</th><td><code>mcp/confirm.py</code>: AppleScript en macOS, <code>zenity</code> en Linux, Windows Forms en Windows.</td></tr>
-          <tr><th>5. FreshBooks</th><td><code>mcp/freshbooks.py</code> crea las dos entradas con la API de FreshBooks (OAuth2).</td></tr>
-          <tr><th>También cuando quieras</th><td>Los comandos son skills del plugin que llaman al servidor MCP local (<code>mcp/server.py</code>). <code>edit</code> guarda tu versión con <code>timesheet_save_draft</code>, sin publicar.</td></tr>
-          <tr><th>Guardado en tu computadora</th><td><code>config.env</code>, <code>style.md</code>, los borradores y <code>adjustments.jsonl</code> (tus correcciones, que se suman a las instrucciones de la nota) en <code>~/.config/timesheet</code> (<code>%APPDATA%\timesheet</code> en Windows). La llave va en el Keychain en macOS, en un archivo con permisos 600 en Linux y cifrada con DPAPI en Windows.</td></tr>
+          <tr><th>1. Starts on its own</th><td>launchd on macOS, a systemd timer on Linux, Task Scheduler on Windows. They run <code>run.py</code> in the config folder.</td></tr>
+          <tr><th>2. Reads your day</th><td><code>mcp/digest.py</code> reads <code>~/.claude/projects/*.jsonl</code> and builds a summary without secrets.</td></tr>
+          <tr><th>3. Claude writes</th><td><code>claude -p</code> gets the summary and returns the note, following <code>mcp/note_format.md</code> and your <code>style.md</code>.</td></tr>
+          <tr><th>4. You review</th><td><code>mcp/confirm.py</code>: AppleScript on macOS, <code>zenity</code> on Linux, Windows Forms on Windows.</td></tr>
+          <tr><th>5. FreshBooks</th><td><code>mcp/freshbooks.py</code> creates the two entries with the FreshBooks API (OAuth2).</td></tr>
+          <tr><th>Or any time you want</th><td>The commands are plugin skills that call the local MCP server (<code>mcp/server.py</code>). <code>edit</code> saves your version with <code>timesheet_save_draft</code>, without posting.</td></tr>
+          <tr><th>Stored on your computer</th><td><code>config.env</code>, <code>style.md</code>, the drafts and <code>adjustments.jsonl</code> (your corrections, which are added to the note instructions) in <code>~/.config/timesheet</code> (<code>%APPDATA%\timesheet</code> on Windows). The key goes in the Keychain on macOS, in a file with permissions 600 on Linux, and encrypted with DPAPI on Windows.</td></tr>
           </table>
         </details>
       </div>
