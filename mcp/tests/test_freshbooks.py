@@ -129,7 +129,7 @@ class ClientTest(BaseTest):
         self.assertEqual(api.requests[-1][3], "Bearer acc1")
 
     def test_missing_tokens_is_clear_error(self):
-        with self.assertRaisesRegex(fb.FreshBooksError, "auth"):
+        with self.assertRaisesRegex(fb.FreshBooksError, "not signed in"):
             fb.Client(CFG, MemoryStore({}), opener=FakeAPI()).access_token()
 
 

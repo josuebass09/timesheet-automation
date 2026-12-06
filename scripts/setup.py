@@ -133,8 +133,9 @@ def setup(args) -> int:
     py = ("& " if ts_config.IS_WINDOWS else "") + f'"{sys.executable}"'
     say(f"""
 Next steps:
-  1. {py} "{ROOT / 'mcp' / 'freshbooks.py'}" auth        (once, in a terminal)
-  2. {py} "{ROOT / 'mcp' / 'freshbooks.py'}" discover    → ids for {config}
+  1. {py} "{ROOT / 'mcp' / 'freshbooks.py'}" login       → sign in to FreshBooks in your browser
+  2. In Claude Code, ask Claude to configure the timesheet: it lists your businesses, projects and
+     services and saves your picks (or run freshbooks.py discover and fill {config} by hand)
   3. {py} "{run_py}" draft                               → preview, posts nothing""")
     return 0
 
