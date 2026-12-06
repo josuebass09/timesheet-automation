@@ -82,7 +82,7 @@ TOOLS = [
                        "user can edit the note; posts only if they press Publish. Returns whether it was "
                        "published, left pending (Later) or skipped.",
         "inputSchema": {"type": "object", "properties": {
-            "date": DATE_PROP, "note": {"type": "string", "description": "General note, one line per category"}},
+            "date": DATE_PROP, "note": {"type": "string", "description": "General note, in the format of the style examples"}},
             "required": ["date", "note"]},
     },
     {
@@ -93,7 +93,7 @@ TOOLS = [
                        "`original` so the plugin can learn from the user's edits.",
         "inputSchema": {"type": "object", "properties": {
             "date": DATE_PROP,
-            "note": {"type": "string", "description": "The note with the user's changes, one line per category"},
+            "note": {"type": "string", "description": "The note with the user's changes"},
             "original": {"type": "string", "description": "The note as you first drafted it (optional)"}},
             "required": ["date", "note"]},
     },

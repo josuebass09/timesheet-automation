@@ -99,7 +99,7 @@ def headless_prompt(activity: dict, cfg: dict | None = None) -> str:
         f"{instructions(cfg)}\n"
         "## Output\n\n"
         "Return only this JSON object, with no code fence and no other text. Separate lines with \\n:\n\n"
-        '{"note": "Tickets: ...\\nPR reviews: ...", "skip": false, "reason": ""}\n\n'
+        '{"note": "<the note>", "skip": false, "reason": ""}\n\n'
         'With no work activity return {"note": "", "skip": true, "reason": "<short reason>"}.\n\n'
         "## Activity digest\n\n"
         + json.dumps(activity, ensure_ascii=False, indent=1)

@@ -11,14 +11,15 @@ import sys
 
 
 def normalize_lines(note: str) -> str:
-    """One category per line: trim, collapse inner spaces, drop bullets and blank lines."""
-    lines = []
+    """Trim lines and collapse inner spaces; keep bullets and single blank lines between sections."""
+    out = []
     for line in note.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = re.sub(r"^\s*(?:[-*•]\s+)", "", line)
         line = " ".join(line.split())
-        if line:
-            lines.append(line)
-    return "\n".join(lines)
+        if line or (out and out[-1]):
+            out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    return "\n".join(out)
 
 
 def extract(raw: str) -> dict:

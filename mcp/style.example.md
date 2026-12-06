@@ -1,5 +1,17 @@
-Tickets: PROJ-1423 webhook retry with backoff, tests, PR opened
-PR reviews: #805 (error handling), #809 (date picker)
-On-call: latency alert in notifications service, root cause + summary
-Refinement: PROJ-1450, PROJ-1451 acceptance criteria, estimates
-Research: Postgres SKIP LOCKED vs advisory locks
+Ticket Work
+- PROJ-1423: Implemented webhook retry with backoff, including tests; opened PR.
+
+Reviews
+- Conducted code and peer reviews: #805, #809, #812
+
+On-Call
+- Analyzed a latency alert in the notifications service; identified the root cause and wrote a summary.
+
+Refinement
+- Defined acceptance criteria and estimates for PROJ-1450 and PROJ-1451.
+
+Investigation
+- Compared caching strategies to reduce API response times.
+
+Others
+- Updated the local setup guide for new team members.

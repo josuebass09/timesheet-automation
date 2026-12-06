@@ -124,8 +124,15 @@ $n.Dispose()
 
 
 def normalize(note: str) -> str:
-    lines = (" ".join(line.split()) for line in note.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
-    return "\n".join(line for line in lines if line)
+    """Trim lines and collapse inner spaces; keep single blank lines between sections."""
+    out = []
+    for line in note.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = " ".join(line.split())
+        if line or (out and out[-1]):
+            out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    return "\n".join(out)
 
 
 def prompt_text(day: str, cfg: dict) -> str:

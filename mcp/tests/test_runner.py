@@ -20,10 +20,11 @@ def claude_output(result, is_error=False):
 
 class ParseNoteTest(unittest.TestCase):
     def test_plain_and_fenced(self):
-        inner = '{"note": "Tickets:  PROJ-2 fix \\n\\n - PR reviews: #1  ", "skip": false, "reason": ""}'
+        inner = ('{"note": "\\nTicket Work \\n-  PROJ-2:  fix\\n\\n\\n\\nCode Reviews\\n- PR #1  \\n\\n", '
+                 '"skip": false, "reason": ""}')
         for result in (inner, f"```json\n{inner}\n```", f"Here you go:\n{inner}"):
             self.assertEqual(parse_note.extract(claude_output(result)),
-                             {"note": "Tickets: PROJ-2 fix\nPR reviews: #1", "skip": False, "reason": ""})
+                             {"note": "Ticket Work\n- PROJ-2: fix\n\nCode Reviews\n- PR #1", "skip": False, "reason": ""})
 
     def test_skip_and_empty(self):
         self.assertTrue(parse_note.extract(claude_output('{"note": "", "skip": true, "reason": "no work"}'))["skip"])
@@ -78,7 +79,7 @@ class CliTest(unittest.TestCase):
         prompt = (self.dir / "prompt.txt").read_text()
         self.assertTrue(prompt.startswith("[timesheet-automation]"))
         self.assertIn("fix the flaky retry test in PROJ-3", prompt)
-        self.assertIn("Tickets:", prompt)  # note_format instructions
+        self.assertIn("Never invent work", prompt)  # note_format instructions
 
     def test_day_without_sessions_skips_without_calling_claude(self):
         res = self.run_cli("draft", "2026-12-01")
