@@ -33,157 +33,25 @@ Investigation
 - Compared caching strategies to reduce API response times.
 ```
 
-## Instalación y configuración
+## Instalación
 
-### Antes de empezar
+Necesitas Claude Code, Python 3.9 o superior y una cuenta de FreshBooks con acceso al proyecto donde registras tus horas. No hace falta crear nada en FreshBooks. En Claude Code:
 
-Necesitas:
-- Claude Code con sesión iniciada, en la computadora donde trabajas. El plugin solo ve el trabajo hecho en Claude Code en esa computadora.
-- Python 3.9 o superior. No usa dependencias externas.
-- Una cuenta de FreshBooks con acceso al proyecto donde registras tus horas. No hace falta crear nada en FreshBooks: el plugin abre su página de inicio de sesión en tu navegador.
+```
+/plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
+/freshbooks-timesheet:setup
+/freshbooks-timesheet:draft
+```
+
+1. **Instala el plugin.** Cuando pida **Python command**, deja `python3`; en Windows, escribe `py`. Después reinicia Claude Code.
+2. **Configúralo.** El setup te pide el nombre de la entrada del standup, abre FreshBooks en tu navegador para que inicies sesión y presiones **Allow**, y te deja elegir el negocio, el proyecto y los servicios. También instala la ejecución diaria.
+3. **Prueba.** `draft` redacta la nota de hoy y la abre en la ventana de confirmación. Presiona **Later** para probar sin publicar.
+
+**La guía paso a paso está en [INSTALL.md](INSTALL.md)**: qué preparar en macOS, Linux y Windows, qué elegir en el setup, cómo actualizar el plugin y los problemas comunes.
 
 No funciona en el chat de claude.ai ni en Cowork, porque necesita un servidor MCP local y las sesiones de Claude Code guardadas en tu computadora.
 
-Sigue la guía de tu sistema: [macOS](#instalación-en-macos), [Linux](#instalación-en-linux) o [Windows](#instalación-en-windows).
-
-### Instalación en macOS
-
-1. **Comprueba Python y Claude Code** en Terminal:
-
-   ```bash
-   python3 --version   # 3.9 o superior
-   claude --version
-   ```
-
-   Si `python3` no existe, instálalo con `xcode-select --install` (trae la 3.9) o con `brew install python`.
-
-2. **Instala el plugin** en Claude Code:
-
-   ```
-   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
-   ```
-
-   Cuando pida **Python command**, deja `python3`.
-
-3. **Ejecuta la configuración guiada** en Claude Code:
-
-   ```
-   /freshbooks-timesheet:setup
-   ```
-
-   Te lleva por tres partes:
-   - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `~/.config/timesheet` e instala el agente de launchd que corre de lunes a viernes a las 17:30.
-   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en tu llavero como `timesheet-freshbooks`.
-   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
-
-4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
-
-   ```bash
-   launchctl kickstart -k gui/$(id -u)/com.timesheet-automation
-   ```
-
-   Aparece la ventana de confirmación; presiona **Later** para probar sin publicar. La primera vez, macOS puede pedir permiso para que `osascript` controle *System Events*: acéptalo.
-
-Qué saber en macOS:
-- Corre solo con tu sesión iniciada. Si la Mac estaba dormida a las 17:30, corre al despertar. Si estaba apagada, ese día se ofrece en la siguiente ejecución.
-- En la ventana, Return presiona **Publish**; Option+Return agrega un salto de línea.
-- Los avisos salen con el nombre *Editor de Scripts*. Si no los ves, actívalos en Configuración del Sistema → Notificaciones.
-- El agente guarda el `PATH` de tu sesión para encontrar `claude`, y `node` si instalaste Claude Code con npm. Si cambias de versión de Node o mueves `claude`, vuelve a ejecutar el setup.
-- Edita `config.env` con `nano`, no con TextEdit: TextEdit puede cambiar las comillas y romper el archivo.
-
-### Instalación en Linux
-
-Necesita un escritorio (GNOME, KDE, Cinnamon, etc.) con systemd.
-
-1. **Instala Python, `zenity` (la ventana de confirmación) y `notify-send` (los avisos):**
-
-   ```bash
-   sudo apt install python3 zenity libnotify-bin   # Debian, Ubuntu, Linux Mint
-   sudo dnf install python3 zenity libnotify       # Fedora
-   sudo pacman -S python zenity libnotify          # Arch
-   ```
-
-   Comprueba `python3 --version` (3.9 o superior; Ubuntu 20.04 trae la 3.8, que no sirve) y `claude --version`.
-
-2. **Instala el plugin** en Claude Code:
-
-   ```
-   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
-   ```
-
-   Cuando pida **Python command**, deja `python3`.
-
-3. **Ejecuta la configuración guiada** con Claude Code abierto en una terminal de tu escritorio, no por SSH. La ejecución diaria necesita las variables de tu sesión gráfica para abrir la ventana.
-
-   ```
-   /freshbooks-timesheet:setup
-   ```
-
-   Te lleva por tres partes:
-   - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `~/.config/timesheet` e instala el timer de systemd de usuario que corre de lunes a viernes a las 17:30. Si muestra avisos sobre `zenity`, `notify-send` o la sesión gráfica, resuélvelos y vuelve a ejecutarlo.
-   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `~/.config/timesheet/tokens.json` con permisos 600. No están cifrados, así que conviene tener el disco cifrado.
-   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
-
-4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
-
-   ```bash
-   systemctl --user start --no-block timesheet-automation.service
-   ```
-
-   Aparece la ventana de confirmación; presiona **Later** para probar sin publicar.
-
-Qué saber en Linux:
-- Corre mientras tu sesión está abierta. Si la computadora estaba apagada o suspendida a las 17:30, corre al volver a iniciar sesión.
-- La ventana tiene dos pasos: editas la nota y presionas **Continue**, y luego eliges **Publish** o **Save for later**. Ambos guardan tus cambios; el **Later** del primer paso deja el borrador como estaba.
-- Sin `zenity` o sin escritorio no puede preguntar y deja el borrador pendiente. Confírmalo con `/freshbooks-timesheet:confirm`.
-- Si cambias de escritorio, o de X11 a Wayland, vuelve a ejecutar el setup.
-- Sin systemd (contenedores, o WSL sin systemd activado), el setup sugiere una línea para cron. Desde cron no se abre la ventana, así que confirma con `/freshbooks-timesheet:confirm`.
-
-### Instalación en Windows
-
-Los comandos son para **PowerShell**. La versión para Windows todavía no se ha probado en una computadora real; si algo falla, abre un [issue](https://github.com/josuebass09/timesheet-automation/issues) con el log.
-
-1. **Instala Python 3.9 o superior** desde [python.org](https://www.python.org/downloads/) (deja marcado *py launcher*) o con:
-
-   ```powershell
-   winget install Python.Python.3.12
-   ```
-
-   Abre una ventana nueva de PowerShell y comprueba `py --version` y `claude --version`. Evita el Python de Microsoft Store: guarda lo que escribe en `%APPDATA%` en otra carpeta.
-
-2. **Instala el plugin** en Claude Code:
-
-   ```
-   /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
-   ```
-
-   Cuando pida **Python command**, escribe `py`. Si lo dejaste en `python3`, cámbialo en `/config` (Timesheet for FreshBooks → Python command) y reinicia Claude Code.
-
-3. **Ejecuta la configuración guiada** en Claude Code:
-
-   ```
-   /freshbooks-timesheet:setup
-   ```
-
-   Te lleva por tres partes:
-   - **Configuración local.** Te pregunta el nombre del standup, crea la carpeta `%APPDATA%\timesheet` y la tarea `timesheet-automation` del Programador de tareas, que corre de lunes a viernes a las 17:30.
-   - **Inicio de sesión en FreshBooks.** Se abre FreshBooks en tu navegador: inicia sesión con tu cuenta y presiona **Allow**. Si no se abre, Claude te muestra el enlace. Los tokens quedan en `%APPDATA%\timesheet\tokens.dpapi`, cifrados con DPAPI para tu usuario de Windows.
-   - **Negocio, proyecto y servicios.** Te muestra tus negocios, proyectos y servicios para que elijas, guarda la configuración y confirma que todo está listo.
-
-4. **Prueba.** `/freshbooks-timesheet:draft` redacta la nota de hoy y la abre en la ventana de confirmación; presiona **Later** para probar sin publicar. Para lanzar la ejecución diaria completa ahora mismo:
-
-   ```powershell
-   Start-ScheduledTask -TaskName timesheet-automation
-   ```
-
-   Aparece la ventana de confirmación; presiona **Later** para probar sin publicar.
-
-Qué saber en Windows:
-- Corre solo con tu sesión de Windows iniciada. Si la pantalla está bloqueada, la ventana te espera al desbloquear, hasta `CONFIRM_TIMEOUT`.
-- Si la computadora estaba apagada o suspendida a las 17:30, corre al volver. También corre con batería.
-- Los avisos aparecen como notificaciones de Windows. Si no los ves, revisa *No molestar* en la configuración de notificaciones.
-
-### Uso diario
+## Uso diario
 
 De lunes a viernes a las 17:30 aparece la ventana con la nota del día. Puedes editarla y elegir:
 - **Publish**: crea las dos entradas en FreshBooks.
@@ -212,7 +80,28 @@ También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "r
 
 Nada publica sin **Publish**: ni la ejecución diaria, ni los comandos, ni el MCP.
 
-### Personaliza
+## Qué saber según tu sistema
+
+**macOS**
+- Corre solo con tu sesión iniciada. Si la Mac estaba dormida a las 17:30, corre al despertar. Si estaba apagada, ese día se ofrece en la siguiente ejecución.
+- En la ventana, Return presiona **Publish**; Option+Return agrega un salto de línea.
+- Los avisos salen con el nombre *Editor de Scripts*. Si no los ves, actívalos en Configuración del Sistema → Notificaciones.
+- El agente guarda el `PATH` de tu sesión para encontrar `claude`, y `node` si instalaste Claude Code con npm. Si cambias de versión de Node o mueves `claude`, vuelve a ejecutar el setup.
+- Edita `config.env` con `nano`, no con TextEdit: TextEdit puede cambiar las comillas y romper el archivo.
+
+**Linux**
+- Corre mientras tu sesión está abierta. Si la computadora estaba apagada o suspendida a las 17:30, corre al volver a iniciar sesión.
+- La ventana tiene dos pasos: editas la nota y presionas **Continue**, y luego eliges **Publish** o **Save for later**. Ambos guardan tus cambios; el **Later** del primer paso deja el borrador como estaba.
+- Sin `zenity` o sin escritorio no puede preguntar y deja el borrador pendiente. Confírmalo con `/freshbooks-timesheet:confirm`.
+- Si cambias de escritorio, o de X11 a Wayland, vuelve a ejecutar el setup.
+- Sin systemd (contenedores, o WSL sin systemd activado), el setup sugiere una línea para cron. Desde cron no se abre la ventana, así que confirma con `/freshbooks-timesheet:confirm`.
+
+**Windows**
+- Corre solo con tu sesión de Windows iniciada. Si la pantalla está bloqueada, la ventana te espera al desbloquear, hasta `CONFIRM_TIMEOUT`.
+- Si la computadora estaba apagada o suspendida a las 17:30, corre al volver. También corre con batería.
+- Los avisos aparecen como notificaciones de Windows. Si no los ves, revisa *No molestar* en la configuración de notificaciones.
+
+## Personaliza
 
 Todo vive en la carpeta de configuración, fuera del plugin, así que las actualizaciones no lo tocan:
 
@@ -245,7 +134,7 @@ En esa carpeta:
 
 Para abrir `config.env`: `nano ~/.config/timesheet/config.env` en macOS y Linux, o `notepad "$env:APPDATA\timesheet\config.env"` en Windows.
 
-### Si algo falla
+## Si algo falla
 
 - Pregúntale a Claude "¿está listo el timesheet?". Revisa la instalación y te dice qué falta.
 - Revisa el log (ver [Personaliza](#personaliza)). En macOS, launchd además escribe en `~/Library/Logs/timesheet.launchd.log`; en Linux, systemd guarda la salida en `journalctl --user -u timesheet-automation.service`.
@@ -258,12 +147,11 @@ Para abrir `config.env`: `nano ~/.config/timesheet/config.env` en macOS y Linux,
   | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` (`LastTaskResult` 0 = sin error) |
 
 Problemas conocidos:
-- **No aparecen los comandos `/freshbooks-timesheet:*`.** Reinicia Claude Code. Con versiones anteriores a la 2.1.275, instala en dos pasos: `/plugin marketplace add josuebass09/timesheet-automation` y luego `/plugin install freshbooks-timesheet@timesheet-automation`. Este repositorio es también el marketplace del plugin.
 - **macOS: la ventana no aparece.** En Configuración del Sistema → Privacidad y seguridad → Automatización, revisa que el permiso sobre *System Events* no esté desactivado.
 - **Linux: la ventana no aparece y el log dice que el borrador quedó pendiente.** Falta `zenity`, o la ejecución diaria no tiene las variables de tu sesión gráfica. Vuelve a ejecutar `/freshbooks-timesheet:setup` desde una terminal de tu escritorio.
-- **Windows: el plugin no arranca.** Revisa que la opción **Python command** sea `py` o `python` en `/config`.
+- **Problemas al instalar** (no aparecen los comandos, no encuentra Python, no se abre FreshBooks): ver [INSTALL.md](INSTALL.md#8-problemas-comunes).
 
-### Desinstalar
+## Desinstalar
 
 1. Quita la ejecución diaria y los datos locales:
 
@@ -277,9 +165,9 @@ Problemas conocidos:
 
 Si instalaste sin plugin, en el paso 2 ejecuta `claude mcp remove -s user timesheet` y borra el repo clonado. Con el repo clonado también puedes quitar la ejecución diaria con `python3 scripts/setup.py --uninstall`.
 
-### Avanzado
+## Avanzado
 
-#### Sin plugin (solo MCP)
+### Sin plugin (solo MCP)
 
 En vez de instalar el plugin y ejecutar `/freshbooks-timesheet:setup`:
 
@@ -294,11 +182,11 @@ Después inicia sesión con `python3 timesheet-automation/mcp/freshbooks.py logi
 
 El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
 
-#### Cómo inicia sesión en FreshBooks
+### Cómo inicia sesión en FreshBooks
 
 FreshBooks solo entrega tokens a apps que presentan un *client secret*, y un plugin que se instala desde un repo público no puede guardarlo. Por eso el inicio de sesión pasa por un relay pequeño en Cloudflare ([worker/](worker/README.md)), que guarda el secret de la app del plugin y no almacena nada. El relay lleva tu navegador a FreshBooks, devuelve el código a tu computadora y le agrega el secret al canjear o renovar el token. Los tokens quedan solo en tu computadora, y un código interceptado no sirve sin el verificador PKCE, que nunca sale de ella.
 
-#### Con tu propia app de FreshBooks
+### Con tu propia app de FreshBooks
 
 Si prefieres no usar el relay:
 
@@ -314,7 +202,7 @@ Si prefieres no usar el relay:
 
 Esos tokens se renuevan directamente con FreshBooks, sin pasar por el relay.
 
-#### Desde la terminal
+### Desde la terminal
 
 La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuración. Úsalo con tu comando de Python, por ejemplo `python3 ~/.config/timesheet/run.py confirm` en macOS y Linux, o `py "$env:APPDATA\timesheet\run.py" confirm` en Windows.
 
@@ -327,7 +215,7 @@ La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuraci�
 | `run.py hours [DESDE] [HASTA]` | Horas por día |
 | `run.py undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
 
-#### Cómo funciona por dentro
+### Cómo funciona por dentro
 
 | Pieza | Rol |
 |---|---|
@@ -345,7 +233,7 @@ Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria 
 | Linux | Timer de systemd de usuario `timesheet-automation.timer` | `zenity`; sin él, el borrador queda pendiente | `notify-send` |
 | Windows | Tarea `timesheet-automation` del Programador de tareas | Windows Forms (PowerShell) | Notificación de Windows |
 
-#### Tests
+### Tests
 
 ```bash
 python3 -m unittest discover -s mcp/tests && python3 -m unittest discover -s tests
