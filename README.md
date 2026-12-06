@@ -4,17 +4,17 @@
 
 [![tests](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml/badge.svg)](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml)
 
-**Timesheet for FreshBooks** (`freshbooks-timesheet`) es un plugin de Claude Code que registra tus horas de cada día laboral en FreshBooks sin abrir la web. Nada se publica sin tu confirmación.
+**Timesheet for FreshBooks** (`freshbooks-timesheet`) is a Claude Code plugin that logs your hours in FreshBooks every workday, without opening the website. Nothing is posted until you confirm it.
 
-Funciona solo en **Claude Code** (terminal, extensiones de IDE o la pestaña Code de la app de escritorio), en **macOS, Linux y Windows**. No es un producto oficial de FreshBooks ni está afiliado a FreshBooks.
+It works only in **Claude Code** (the terminal, the IDE extensions or the Code tab of the desktop app), on **macOS, Linux and Windows**. It is not an official FreshBooks product and it is not affiliated with FreshBooks.
 
-**Qué hace.** De lunes a viernes a las 17:30:
+**What it does.** Monday to Friday at 17:30:
 
-1. Lee tus sesiones de Claude Code del día y Claude escribe un resumen.
-2. Abre una ventana con el resumen, que puedes editar.
-3. Si presionas **Publish**, crea dos entradas en FreshBooks:
-   - **Standup**: la reunión diaria, 30 min. El nombre lo eliges tú, por ejemplo "Acme Standup".
-   - **General**: el resumen del día, 7.5 h, por secciones y en el estilo de tus ejemplos:
+1. It reads your Claude Code sessions for the day, and Claude writes a summary.
+2. It opens a window with the summary, which you can edit.
+3. If you press **Publish**, it creates two entries in FreshBooks:
+   - **Standup**: the daily meeting, 30 min. You choose the name, for example "Acme Standup".
+   - **General**: the summary of the day, 7.5 h, in sections and in the style of your examples:
 
 ```
 Ticket Work
@@ -33,9 +33,9 @@ Investigation
 - Compared caching strategies to reduce API response times.
 ```
 
-## Instalación
+## Install
 
-Necesitas Claude Code, Python 3.9 o superior y una cuenta de FreshBooks con acceso al proyecto donde registras tus horas. No hace falta crear nada en FreshBooks. En Claude Code:
+You need Claude Code, Python 3.9 or later, and a FreshBooks account with access to the project where you log your hours. You don't need to create anything in FreshBooks. In Claude Code:
 
 ```
 /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
@@ -43,195 +43,197 @@ Necesitas Claude Code, Python 3.9 o superior y una cuenta de FreshBooks con acce
 /freshbooks-timesheet:draft
 ```
 
-1. **Instala el plugin.** Cuando pida **Python command**, deja `python3`; en Windows, escribe `py`. Después reinicia Claude Code.
-2. **Configúralo.** El setup te pide el nombre de la entrada del standup, abre FreshBooks en tu navegador para que inicies sesión y presiones **Allow**, y te deja elegir el negocio, el proyecto y los servicios. También instala la ejecución diaria.
-3. **Prueba.** `draft` redacta la nota de hoy y la abre en la ventana de confirmación. Presiona **Later** para probar sin publicar.
+1. **Install the plugin.** When it asks for **Python command**, keep `python3`; on Windows, type `py`. Then restart Claude Code.
+2. **Set it up.** The setup asks for the name of the standup entry, opens FreshBooks in your browser so you can sign in and press **Allow**, and lets you pick your business, project and services. It also installs the daily run.
+3. **Try it.** `draft` writes today's note and opens it in the confirmation window. Press **Later** to test without posting.
 
-**La guía paso a paso está en [INSTALL.md](INSTALL.md)**: qué preparar en macOS, Linux y Windows, qué elegir en el setup, cómo actualizar el plugin y los problemas comunes.
+**The step-by-step guide is in [INSTALL.md](INSTALL.md)**: what to prepare on macOS, Linux and Windows, what to pick in the setup, how to update the plugin, and common problems.
 
-No funciona en el chat de claude.ai ni en Cowork, porque necesita un servidor MCP local y las sesiones de Claude Code guardadas en tu computadora.
+It does not work in the claude.ai chat or in Cowork, because it needs a local MCP server and the Claude Code sessions saved on your computer.
 
-## Uso diario
+## Daily use
 
-De lunes a viernes a las 17:30 aparece la ventana con la nota del día. Puedes editarla y elegir:
-- **Publish**: crea las dos entradas en FreshBooks.
-- **Later**: el borrador queda pendiente con tus cambios, y la próxima vez la ventana abre tu versión. Si no respondes antes de `CONFIRM_TIMEOUT`, también queda pendiente. Claude Code te recuerda los borradores pendientes.
-- **Skip**: ese día no se registra y no vuelve a preguntar.
+Monday to Friday at 17:30, a window opens with the day's note. You can edit it and choose:
+- **Publish**: creates the two entries in FreshBooks.
+- **Later**: keeps the draft, with your changes, and the window opens your version next time. If you don't answer before `CONFIRM_TIMEOUT`, the draft is also kept. Claude Code reminds you about pending drafts.
+- **Skip**: that day is not logged, and you won't be asked again.
 
-Si publicaste por error, lo deshaces con `/freshbooks-timesheet:undo FECHA`.
+If you posted by mistake, undo it with `/freshbooks-timesheet:undo DATE`.
 
-**Edita la nota y el plugin aprende.** Además de editar en la ventana, puedes pedírselo a Claude con `/freshbooks-timesheet:edit [FECHA]`: describes los cambios ("agrega la llamada con el cliente", "más corto") o pegas tu versión, y queda guardada como borrador sin publicarse. Cada vez que publicas una nota con cambios, el plugin guarda la versión que redactó y la que publicaste. Las más recientes se usan como ejemplo en las siguientes notas, así que con el tiempo salen más parecidas a como tú escribes.
+**Edit the note and the plugin learns.** Besides editing in the window, you can ask Claude with `/freshbooks-timesheet:edit [DATE]`: describe the changes ("add the client call", "make it shorter") or paste your own version, and it is saved as a draft without posting. Each time you post a note with changes, the plugin saves the version it wrote and the one you posted. The latest ones are used as examples for the next notes, so over time they sound more like you.
 
-Si un día laboral quedó sin registrar (la computadora estaba apagada, o elegiste Later), se ofrece otra vez en la siguiente ejecución, hasta `BACKFILL_DAYS` días después. Si esa ejecución corre antes de las 17:30, por ejemplo al encender la computadora en la mañana, solo ofrece los días anteriores: el de hoy espera a su hora.
+If a workday was not logged (the computer was off, or you chose Later), it is offered again in the next run, up to `BACKFILL_DAYS` days later. If that run happens before 17:30, for example when you turn on the computer in the morning, it only offers earlier days: today waits for its time.
 
-Comandos en Claude Code:
+Commands in Claude Code:
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `/freshbooks-timesheet:draft [FECHA]` | Redacta la nota de ese día y la abre en la ventana de confirmación; por defecto, hoy |
-| `/freshbooks-timesheet:hours [DESDE] [HASTA]` | Horas por día y días faltantes; por defecto, la semana actual |
-| `/freshbooks-timesheet:confirm` | Revisa y confirma los borradores pendientes |
-| `/freshbooks-timesheet:edit [FECHA]` | Cambia la nota con tus palabras o las de Claude y la guarda como borrador, sin publicar |
-| `/freshbooks-timesheet:undo FECHA` | Borra las entradas que creó el plugin ese día |
-| `/freshbooks-timesheet:setup` | Configuración inicial; se puede repetir |
-| `/freshbooks-timesheet:login` | Inicia sesión en FreshBooks desde el navegador, o cambia de cuenta |
+| `/freshbooks-timesheet:draft [DATE]` | Writes the note for that day and opens it in the confirmation window; today by default |
+| `/freshbooks-timesheet:hours [FROM] [TO]` | Hours per day and missing days; the current week by default |
+| `/freshbooks-timesheet:confirm` | Review and confirm pending drafts |
+| `/freshbooks-timesheet:edit [DATE]` | Change the note in your own words or with Claude's help and save it as a draft, without posting |
+| `/freshbooks-timesheet:undo DATE` | Deletes the entries the plugin created that day |
+| `/freshbooks-timesheet:setup` | First-time setup; you can run it again |
+| `/freshbooks-timesheet:login` | Sign in to FreshBooks in the browser, or switch accounts |
 
-También funciona en lenguaje natural: "¿cuántas horas llevo esta semana?", "redacta mi timesheet de ayer".
+Plain language works too: "how many hours have I logged this week?", "draft my timesheet for yesterday".
 
-Nada publica sin **Publish**: ni la ejecución diaria, ni los comandos, ni el MCP.
+Nothing is posted without **Publish**: not the daily run, not the commands, not the MCP.
 
-## Qué saber según tu sistema
+## What to know on your system
 
 **macOS**
-- Corre solo con tu sesión iniciada. Si la Mac estaba dormida a las 17:30, corre al despertar. Si estaba apagada, ese día se ofrece en la siguiente ejecución.
-- En la ventana, Return presiona **Publish**; Option+Return agrega un salto de línea.
-- Los avisos salen con el nombre *Editor de Scripts*. Si no los ves, actívalos en Configuración del Sistema → Notificaciones.
-- El agente guarda el `PATH` de tu sesión para encontrar `claude`, y `node` si instalaste Claude Code con npm. Si cambias de versión de Node o mueves `claude`, vuelve a ejecutar el setup.
-- Edita `config.env` con `nano`, no con TextEdit: TextEdit puede cambiar las comillas y romper el archivo.
+- It runs only while you are logged in. If the Mac was asleep at 17:30, it runs when it wakes up. If it was off, that day is offered in the next run.
+- In the window, Return presses **Publish**; Option+Return adds a line break.
+- Notifications show up under the name *Script Editor*. If you don't see them, turn them on in System Settings → Notifications.
+- The agent saves your session's `PATH` to find `claude`, and `node` if you installed Claude Code with npm. If you change your Node version or move `claude`, run the setup again.
+- Edit `config.env` with `nano`, not TextEdit: TextEdit can change the quotes and break the file.
 
 **Linux**
-- Corre mientras tu sesión está abierta. Si la computadora estaba apagada o suspendida a las 17:30, corre al volver a iniciar sesión.
-- La ventana tiene dos pasos: editas la nota y presionas **Continue**, y luego eliges **Publish** o **Save for later**. Ambos guardan tus cambios; el **Later** del primer paso deja el borrador como estaba.
-- Sin `zenity` o sin escritorio no puede preguntar y deja el borrador pendiente. Confírmalo con `/freshbooks-timesheet:confirm`.
-- Si cambias de escritorio, o de X11 a Wayland, vuelve a ejecutar el setup.
-- Sin systemd (contenedores, o WSL sin systemd activado), el setup sugiere una línea para cron. Desde cron no se abre la ventana, así que confirma con `/freshbooks-timesheet:confirm`.
+- It runs while your session is open. If the computer was off or suspended at 17:30, it runs when you log in again.
+- The window has two steps: you edit the note and press **Continue**, then choose **Publish** or **Save for later**. Both keep your changes; **Later** in the first step keeps the draft as it was.
+- Without `zenity` or a desktop it can't ask, so it keeps the draft as pending. Confirm it with `/freshbooks-timesheet:confirm`.
+- If you change your desktop, or switch between X11 and Wayland, run the setup again.
+- Without systemd (containers, or WSL without systemd turned on), the setup suggests a cron line. The window can't open from cron, so confirm with `/freshbooks-timesheet:confirm`.
 
 **Windows**
-- Corre solo con tu sesión de Windows iniciada. Si la pantalla está bloqueada, la ventana te espera al desbloquear, hasta `CONFIRM_TIMEOUT`.
-- Si la computadora estaba apagada o suspendida a las 17:30, corre al volver. También corre con batería.
-- Los avisos aparecen como notificaciones de Windows. Si no los ves, revisa *No molestar* en la configuración de notificaciones.
+- It runs only while you are logged in to Windows. If the screen is locked, the window waits until you unlock it, up to `CONFIRM_TIMEOUT`.
+- If the computer was off or asleep at 17:30, it runs when it comes back. It also runs on battery.
+- Notifications show up as Windows notifications. If you don't see them, check *Do not disturb* in the notification settings.
 
-## Personaliza
+## Customize
 
-Todo vive en la carpeta de configuración, fuera del plugin, así que las actualizaciones no lo tocan:
+Everything lives in the config folder, outside the plugin, so updates don't touch it:
 
-| Sistema | Carpeta de configuración | Log |
+| System | Config folder | Log |
 |---|---|---|
 | macOS | `~/.config/timesheet` | `~/Library/Logs/timesheet.log` |
 | Linux | `~/.config/timesheet` | `~/.local/state/timesheet.log` |
 | Windows | `%APPDATA%\timesheet` | `%APPDATA%\timesheet\timesheet.log` |
 
-En esa carpeta:
-- `style.md`: pon 1 o 2 notas tuyas. Claude sigue su formato y su forma de escribir; de las reglas de `mcp/note_format.md` solo mantiene las secciones, el texto plano (FreshBooks no muestra Markdown), el idioma y lo que nunca debe incluir.
-- `holidays.txt`: tus feriados y vacaciones, una fecha por línea.
-- `adjustments.jsonl`: tus correcciones a las notas publicadas, de donde aprende el plugin. Bórralo para empezar de cero.
-- `config.env`: las opciones de esta tabla.
+In that folder:
+- `style.md`: paste 1 or 2 of your own notes. Claude follows their format and the way you write. From the rules in `mcp/note_format.md` it keeps only the sections, plain text (FreshBooks doesn't show Markdown), the language, and what must never be included.
+- `holidays.txt`: your holidays and vacation days, one date per line.
+- `adjustments.jsonl`: your corrections to posted notes, which the plugin learns from. Delete it to start over.
+- `config.env`: the options in this table.
 
-| Variable | Por defecto | Uso |
+| Variable | Default | Use |
 |---|---|---|
-| `STANDUP_NOTE` | `Daily Standup` | Nota de la entrada del standup |
-| `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Duración de cada entrada, en minutos |
-| `DAY_START` | `09:00` | Hora de inicio de las entradas |
-| `SCHEDULE_TIME` | `17:30` | Hora de la ejecución diaria; vuelve a ejecutar `/freshbooks-timesheet:setup` después de cambiarla |
-| `TIMESHEET_LANG` | `English` | Idioma de la nota |
-| `CLAUDE_MODEL` | `sonnet` | Modelo que redacta la nota en la ejecución diaria. `sonnet` usa el Sonnet más nuevo de tu Claude Code; vacío usa tu modelo por defecto |
-| `TIMESHEET_JIRA_KEYS` | vacío | Prefijos de tickets que cuentan, por ejemplo `PROJ,OPS` |
-| `TIMESHEET_EXCLUDE` | vacío | Carpetas de proyectos personales que se ignoran |
-| `BACKFILL_DAYS` | `3` | Días hacia atrás que se revisan |
-| `CONFIRM_TIMEOUT` | `1800` | Segundos que espera la ventana de confirmación |
-| `TIMESHEET_LEARN` | `true` | Aprender de tus correcciones; `false` para desactivarlo |
-| `TIMESHEET_LEARN_EXAMPLES` | `3` | Cuántas correcciones recientes usa como ejemplo |
+| `STANDUP_NOTE` | `Daily Standup` | Note of the standup entry |
+| `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Length of each entry, in minutes |
+| `DAY_START` | `09:00` | Start time of the entries |
+| `SCHEDULE_TIME` | `17:30` | Time of the daily run; run `/freshbooks-timesheet:setup` again after changing it |
+| `TIMESHEET_LANG` | `English` | Language of the note |
+| `CLAUDE_MODEL` | `sonnet` | Model that writes the note in the daily run. `sonnet` uses the newest Sonnet in your Claude Code; empty uses your default model |
+| `TIMESHEET_JIRA_KEYS` | empty | Ticket prefixes that count, for example `PROJ,OPS` |
+| `TIMESHEET_EXCLUDE` | empty | Folders of personal projects to ignore |
+| `BACKFILL_DAYS` | `3` | How many days back to check |
+| `CONFIRM_TIMEOUT` | `1800` | Seconds the confirmation window waits |
+| `TIMESHEET_LEARN` | `true` | Learn from your corrections; `false` turns it off |
+| `TIMESHEET_LEARN_EXAMPLES` | `3` | How many recent corrections to use as examples |
 
-Para abrir `config.env`: `nano ~/.config/timesheet/config.env` en macOS y Linux, o `notepad "$env:APPDATA\timesheet\config.env"` en Windows.
+To open `config.env`: `nano ~/.config/timesheet/config.env` on macOS and Linux, or `notepad "$env:APPDATA\timesheet\config.env"` on Windows.
 
-## Si algo falla
+## Troubleshooting
 
-- Pregúntale a Claude "¿está listo el timesheet?". Revisa la instalación y te dice qué falta.
-- Revisa el log (ver [Personaliza](#personaliza)). En macOS, launchd además escribe en `~/Library/Logs/timesheet.launchd.log`; en Linux, systemd guarda la salida en `journalctl --user -u timesheet-automation.service`.
-- Revisa el estado de la ejecución diaria:
+- Ask Claude "is the timesheet ready?". It checks the install and tells you what is missing.
+- Check the log (see [Customize](#customize)). On macOS, launchd also writes to `~/Library/Logs/timesheet.launchd.log`; on Linux, systemd keeps the output in `journalctl --user -u timesheet-automation.service`.
+- Check the state of the daily run:
 
-  | Sistema | Comando |
+  | System | Command |
   |---|---|
   | macOS | `launchctl print gui/$(id -u)/com.timesheet-automation` |
   | Linux | `systemctl --user list-timers timesheet-automation.timer` |
-  | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` (`LastTaskResult` 0 = sin error) |
+  | Windows (PowerShell) | `Get-ScheduledTaskInfo -TaskName timesheet-automation` (`LastTaskResult` 0 = no error) |
 
-Problemas conocidos:
-- **macOS: la ventana no aparece.** En Configuración del Sistema → Privacidad y seguridad → Automatización, revisa que el permiso sobre *System Events* no esté desactivado.
-- **Linux: la ventana no aparece y el log dice que el borrador quedó pendiente.** Falta `zenity`, o la ejecución diaria no tiene las variables de tu sesión gráfica. Vuelve a ejecutar `/freshbooks-timesheet:setup` desde una terminal de tu escritorio.
-- **Problemas al instalar** (no aparecen los comandos, no encuentra Python, no se abre FreshBooks): ver [INSTALL.md](INSTALL.md#8-problemas-comunes).
+Known problems:
+- **macOS: the window doesn't open.** In System Settings → Privacy & Security → Automation, make sure the permission for *System Events* is not turned off.
+- **Linux: the window doesn't open and the log says the draft was kept as pending.** `zenity` is missing, or the daily run doesn't have your desktop session's variables. Run `/freshbooks-timesheet:setup` again from a terminal on your desktop.
+- **Install problems** (the commands don't show up, Python is not found, FreshBooks doesn't open): see [INSTALL.md](INSTALL.md#8-common-problems).
 
-## Desinstalar
+## Uninstall
 
-1. Quita la ejecución diaria y los datos locales:
+1. Remove the daily run and the local data:
 
-   | Sistema | Comandos |
+   | System | Commands |
    |---|---|
    | macOS | `launchctl bootout gui/$(id -u)/com.timesheet-automation`<br>`rm ~/Library/LaunchAgents/com.timesheet-automation.plist`<br>`security delete-generic-password -s timesheet-freshbooks`<br>`rm -rf ~/.config/timesheet ~/Library/Logs/timesheet*.log` |
    | Linux | `systemctl --user disable --now timesheet-automation.timer`<br>`rm ~/.config/systemd/user/timesheet-automation.*`<br>`systemctl --user daemon-reload`<br>`rm -rf ~/.config/timesheet ~/.local/state/timesheet.log` |
    | Windows (PowerShell) | `Unregister-ScheduledTask -TaskName timesheet-automation -Confirm:$false`<br>`Remove-Item -Recurse "$env:APPDATA\timesheet"` |
 
-2. En Claude Code: `/plugin uninstall freshbooks-timesheet`.
+2. In Claude Code: `/plugin uninstall freshbooks-timesheet`.
 
-Si instalaste sin plugin, en el paso 2 ejecuta `claude mcp remove -s user timesheet` y borra el repo clonado. Con el repo clonado también puedes quitar la ejecución diaria con `python3 scripts/setup.py --uninstall`.
+If you installed without the plugin, in step 2 run `claude mcp remove -s user timesheet` and delete the cloned repo. With the cloned repo you can also remove the daily run with `python3 scripts/setup.py --uninstall`.
 
-## Avanzado
+## Advanced
 
-### Sin plugin (solo MCP)
+### Without the plugin (MCP only)
 
-En vez de instalar el plugin y ejecutar `/freshbooks-timesheet:setup`:
+Instead of installing the plugin and running `/freshbooks-timesheet:setup`:
 
 ```bash
 git clone https://github.com/josuebass09/timesheet-automation.git
-python3 timesheet-automation/scripts/setup.py --with-mcp   # en Windows: py timesheet-automation\scripts\setup.py --with-mcp
+python3 timesheet-automation/scripts/setup.py --with-mcp   # on Windows: py timesheet-automation\scripts\setup.py --with-mcp
 ```
 
-Crea la configuración, instala la ejecución diaria y registra el MCP en Claude Code. En macOS, clona el repo fuera de Documents, Desktop y Downloads: la protección de privacidad del sistema impide que las tareas programadas lean esas carpetas.
+It creates the config, installs the daily run and registers the MCP in Claude Code. On macOS, clone the repo outside Documents, Desktop and Downloads: the system's privacy protection stops scheduled tasks from reading those folders.
 
-Después inicia sesión con `python3 timesheet-automation/mcp/freshbooks.py login` y pídele a Claude que configure el timesheet: te muestra tus negocios, proyectos y servicios y guarda lo que elijas.
+Then sign in with `python3 timesheet-automation/mcp/freshbooks.py login` and ask Claude to set up the timesheet: it shows your businesses, projects and services and saves what you pick.
 
-El MCP también funciona en Claude Desktop y otros clientes MCP: ver [mcp/README.md](mcp/README.md).
+The MCP also works in Claude Desktop and other MCP clients: see [mcp/README.md](mcp/README.md).
 
-### Cómo inicia sesión en FreshBooks
+### How sign-in to FreshBooks works
 
-FreshBooks solo entrega tokens a apps que presentan un *client secret*, y un plugin que se instala desde un repo público no puede guardarlo. Por eso el inicio de sesión pasa por un relay pequeño en Cloudflare ([worker/](worker/README.md)), que guarda el secret de la app del plugin y no almacena nada. El relay lleva tu navegador a FreshBooks, devuelve el código a tu computadora y le agrega el secret al canjear o renovar el token. Los tokens quedan solo en tu computadora, y un código interceptado no sirve sin el verificador PKCE, que nunca sale de ella.
+FreshBooks only gives tokens to apps that send a *client secret*, and a plugin installed from a public repo can't keep one. So sign-in goes through a small relay on Cloudflare ([worker/](worker/README.md)). The relay keeps the secret of the plugin's app and stores nothing. It sends your browser to FreshBooks, returns the code to your computer, and adds the secret when the token is exchanged or renewed. The tokens stay only on your computer, and an intercepted code is useless without the PKCE verifier, which never leaves it.
 
-### Con tu propia app de FreshBooks
+### With your own FreshBooks app
 
-Si prefieres no usar el relay:
+If you'd rather not use the relay:
 
-1. En https://my.freshbooks.com/#/developer crea una app con *Redirect URI* `https://localhost/callback` y los scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` y `user:clients:read`.
-2. Después del setup, ejecuta en una terminal:
+1. At https://my.freshbooks.com/#/developer, create an app with *Redirect URI* `https://localhost/callback` and the scopes `user:profile:read`, `user:time_entries:read`, `user:time_entries:write`, `user:projects:read`, `user:billable_items:read` and `user:clients:read`.
+2. After the setup, run this in a terminal:
 
    ```bash
-   python3 "$(cat ~/.config/timesheet/app-root.txt)/mcp/freshbooks.py" auth                    # macOS y Linux
+   python3 "$(cat ~/.config/timesheet/app-root.txt)/mcp/freshbooks.py" auth                    # macOS and Linux
    py "$(Get-Content $env:APPDATA\timesheet\app-root.txt)\mcp\freshbooks.py" auth          # Windows (PowerShell)
    ```
 
-   Pega el *Client ID* y el *Client Secret*, abre la URL que muestra y aprueba el acceso. El navegador falla al abrir `https://localhost/callback`: copia esa URL completa y pégala en la terminal.
+   Paste the *Client ID* and the *Client Secret*, open the URL it shows and approve access. The browser fails to open `https://localhost/callback`: copy that full URL and paste it in the terminal.
 
-Esos tokens se renuevan directamente con FreshBooks, sin pasar por el relay.
+Those tokens are renewed directly with FreshBooks, without going through the relay.
 
-### Desde la terminal
+### From the terminal
 
-La configuración deja un lanzador fijo, `run.py`, en la carpeta de configuración. Úsalo con tu comando de Python, por ejemplo `python3 ~/.config/timesheet/run.py confirm` en macOS y Linux, o `py "$env:APPDATA\timesheet\run.py" confirm` en Windows.
+The setup leaves a fixed launcher, `run.py`, in the config folder. Use it with your Python command, for example `python3 ~/.config/timesheet/run.py confirm` on macOS and Linux, or `py "$env:APPDATA\timesheet\run.py" confirm` on Windows.
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `run.py` | Días faltantes y hoy, con confirmación (lo que ejecuta la tarea diaria) |
-| `run.py confirm [FECHA]` | Reabre la confirmación de los borradores pendientes |
-| `run.py regen FECHA` | Descarta el borrador o el Skip de ese día y genera uno nuevo |
-| `run.py draft [FECHA]` | Muestra la nota y el payload, sin publicar |
-| `run.py hours [DESDE] [HASTA]` | Horas por día |
-| `run.py undo [FECHA]` | Borra las entradas que creó la herramienta ese día |
+| `run.py` | Missing days and today, with confirmation (what the daily task runs) |
+| `run.py confirm [DATE]` | Opens the confirmation again for pending drafts |
+| `run.py regen DATE` | Throws away the draft or the Skip for that day and writes a new one |
+| `run.py draft [DATE]` | Shows the note and the payload, without posting |
+| `run.py hours [FROM] [TO]` | Hours per day |
+| `run.py undo [DATE]` | Deletes the entries the tool created that day |
 
-### Cómo funciona por dentro
+### How it works inside
 
-| Pieza | Rol |
+| Part | Role |
 |---|---|
-| `mcp/` | Servidor MCP, el núcleo: digest de sesiones, cliente de FreshBooks, diálogo de confirmación y programación diaria. Ver [mcp/README.md](mcp/README.md) |
-| `skills/` | Los comandos `/freshbooks-timesheet:*` |
-| `scripts/setup.py` | Crea la configuración, el lanzador `run.py` y la ejecución diaria |
-| `worker/` | Relay de inicio de sesión en Cloudflare. Ver [worker/README.md](worker/README.md) |
-| `.claude-plugin/` | Manifiesto del plugin, opción `python_command` y marketplace |
+| `mcp/` | MCP server, the core: session digest, FreshBooks client, confirmation window and daily schedule. See [mcp/README.md](mcp/README.md) |
+| `skills/` | The `/freshbooks-timesheet:*` commands |
+| `scripts/setup.py` | Creates the config, the `run.py` launcher and the daily run |
+| `worker/` | Sign-in relay on Cloudflare. See [worker/README.md](worker/README.md) |
+| `.claude-plugin/` | Plugin manifest, the `python_command` option and the marketplace |
 
-Cada versión del plugin vive en una carpeta distinta, así que la tarea diaria ejecuta `run.py`, que lee en `app-root.txt` dónde está la versión instalada. El servidor MCP actualiza ese archivo cada vez que arranca. La ejecución diaria arma el digest en Python y le pide la nota a `claude -p`; si ese día no hubo sesiones, no llama a Claude.
+Each plugin version lives in its own folder, so the daily task runs `run.py`, which reads from `app-root.txt` where the installed version is. The MCP server updates that file each time it starts. The daily run builds the digest in Python and asks `claude -p` for the note; if there were no sessions that day, it doesn't call Claude.
 
-| Sistema | Ejecución diaria | Ventana de confirmación | Avisos |
+| System | Daily run | Confirmation window | Notifications |
 |---|---|---|---|
-| macOS | Agente de launchd `com.timesheet-automation` | AppleScript (`osascript`) | Centro de notificaciones |
-| Linux | Timer de systemd de usuario `timesheet-automation.timer` | `zenity`; sin él, el borrador queda pendiente | `notify-send` |
-| Windows | Tarea `timesheet-automation` del Programador de tareas | Windows Forms (PowerShell) | Notificación de Windows |
+| macOS | launchd agent `com.timesheet-automation` | AppleScript (`osascript`) | Notification Center |
+| Linux | systemd user timer `timesheet-automation.timer` | `zenity`; without it, the draft is kept as pending | `notify-send` |
+| Windows | Task Scheduler task `timesheet-automation` | Windows Forms (PowerShell) | Windows notification |
+
+A diagram of the whole flow is in [docs/architecture.html](docs/architecture.html).
 
 ### Tests
 
@@ -241,10 +243,10 @@ node --test worker/test/*.test.js
 claude plugin validate .
 ```
 
-En cada push, GitHub Actions corre los tests en macOS, Linux y Windows con Python 3.9 y 3.13 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). Ahí también corren tests de integración con el sistema real: Keychain, DPAPI, PowerShell, launchd, Programador de tareas, systemd y las ventanas de confirmación. Crean llaveros y tareas programadas, así que en tu computadora solo corren si defines `TIMESHEET_NATIVE_TESTS=1`.
+On every push, GitHub Actions runs the tests on macOS, Linux and Windows with Python 3.9 and 3.13 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). Integration tests with the real system also run there: Keychain, DPAPI, PowerShell, launchd, Task Scheduler, systemd and the confirmation windows. They create keychains and scheduled tasks, so on your computer they only run if you set `TIMESHEET_NATIVE_TESTS=1`.
 
-## Licencia
+## License
 
 [MIT](LICENSE)
 
-El ícono usa `clock-check` de [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna; ver [.claude-plugin/icon-LICENSE.txt](.claude-plugin/icon-LICENSE.txt)).
+The icon uses `clock-check` from [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna; see [.claude-plugin/icon-LICENSE.txt](.claude-plugin/icon-LICENSE.txt)).
