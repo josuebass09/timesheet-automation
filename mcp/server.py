@@ -28,7 +28,7 @@ import timesheet
 import ts_config
 
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
-SERVER_INFO = {"name": "timesheet", "version": "1.4.0"}
+SERVER_INFO = {"name": "timesheet", "version": "1.5.0"}
 DATE_PROP = {"type": "string", "description": "Local date YYYY-MM-DD"}
 
 TOOLS = [
@@ -67,6 +67,14 @@ TOOLS = [
                        "missing, the standup name and durations, and pending drafts. Call this first when "
                        "something fails or before the first submission.",
         "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "timesheet_draft_window",
+        "description": "Draft one day's General note the same way as the daily run (with the plugin's note "
+                       "model, not this conversation) and open the confirmation window, where the user can edit "
+                       "it, publish, leave it for later or skip the day. Reuses the day's pending draft if there "
+                       "is one. Posts only if the user presses Publish. Defaults to today.",
+        "inputSchema": {"type": "object", "properties": {"date": DATE_PROP}},
     },
     {
         "name": "timesheet_digest",
@@ -132,7 +140,8 @@ PROMPTS = [
 
 BASE_INSTRUCTIONS = (
     "Timesheet tools for FreshBooks. If FreshBooks is not connected, call timesheet_login (browser sign-in), "
-    "then timesheet_discover and timesheet_configure. To draft a day's note call timesheet_digest, write the note from its "
+    "then timesheet_discover and timesheet_configure. To draft a day's note and review it in a window, call "
+    "timesheet_draft_window. To write the note in the chat instead, call timesheet_digest, write it from its "
     "instructions, show it, then call timesheet_submit; submissions always open a confirmation dialog. "
     "To change a draft without publishing, call timesheet_save_draft with the user's version. "
     "When something fails, call timesheet_status and relay its next_steps."
@@ -269,6 +278,17 @@ class Server:
             return f"Saved to {path}: " + ", ".join(f"{k}={v}" for k, v in values.items() if v)
         if name == "timesheet_status":
             return json.dumps(self.status(), indent=1)
+        if name == "timesheet_draft_window":
+            d = day("date", today)
+            outcome = self.flow.process_day(d, "ask")
+            return {"publish": f"Published {d} to FreshBooks.",
+                    "later": f"Not published: the user chose Later (or the window timed out). The draft for {d} "
+                             "is kept pending.",
+                    "skip": f"Not published: the user skipped {d}.",
+                    "complete": f"{d} is already logged in FreshBooks; no window opened.",
+                    "no-work": f"No work found in the Claude Code sessions of {d}; no window opened.",
+                    "off": f"{d} is not a workday (weekend or holiday in holidays.txt); no window opened.",
+                    }.get(outcome, outcome)
         if name == "timesheet_digest":
             d = day("date", today)
             activity = digest.build_digest(d, digest.projects_dir(self.cfg))

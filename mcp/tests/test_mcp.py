@@ -43,6 +43,34 @@ class ServerTest(FlowBase):
         self.assertIn("Published", self.call("timesheet_submit", date="2026-12-02", note=NOTE)["content"][0]["text"])
         self.assertEqual(len(self.posts()), 2)
 
+    def test_draft_window_drafts_and_asks(self):
+        self.answers = [("publish", NOTE)]
+        text = self.call("timesheet_draft_window", date="2026-12-02")["content"][0]["text"]
+        self.assertIn("Published", text)
+        self.assertEqual((self.generated, [d for d, _ in self.asked]), ([date(2026, 12, 2)], ["2026-12-02"]))
+        self.assertEqual(len(self.posts()), 2)
+        self.api.existing = [{"note": self.cfg["STANDUP_NOTE"]}, {"note": NOTE}]  # FreshBooks now lists them
+        again = self.call("timesheet_draft_window", date="2026-12-02")["content"][0]["text"]
+        self.assertIn("already logged", again)
+        self.assertEqual(len(self.asked), 1)
+
+    def test_draft_window_reuses_pending_and_clears_skip(self):
+        timesheet.save_pending(date(2026, 12, 2), "Tickets: mine")
+        self.answers = [("later", "Tickets: mine, edited")]
+        self.assertIn("kept pending", self.call("timesheet_draft_window", date="2026-12-02")["content"][0]["text"])
+        self.assertEqual((self.generated, self.asked[0][1]), ([], "Tickets: mine"))
+        self.assertEqual(timesheet.load_pending(date(2026, 12, 2)), "Tickets: mine, edited")
+        timesheet.mark_skipped(date(2026, 12, 3))
+        self.answers = [("skip", NOTE)]
+        self.assertIn("skipped", self.call("timesheet_draft_window", date="2026-12-03")["content"][0]["text"])
+        self.assertEqual(self.generated, [date(2026, 12, 3)])
+
+    def test_draft_window_without_work_or_on_weekends_opens_nothing(self):
+        self.gen_result = {"note": "", "skip": True, "reason": "no Claude Code sessions that day"}
+        self.assertIn("No work found", self.call("timesheet_draft_window", date="2026-12-02")["content"][0]["text"])
+        self.assertIn("not a workday", self.call("timesheet_draft_window", date="2026-12-05")["content"][0]["text"])
+        self.assertEqual((self.asked, self.posts()), ([], []))
+
     def test_save_draft_never_publishes(self):
         res = self.call("timesheet_save_draft", date="2026-12-02", note="Tickets: mine", original=NOTE)
         self.assertFalse(res["isError"])
