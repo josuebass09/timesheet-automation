@@ -61,6 +61,9 @@ class FakeAPI:
             self.fail_first_401 = False
             raise urllib.error.HTTPError(req.full_url, 401, "unauth", {}, io.BytesIO(b"expired"))
         if req.get_method() == "GET" and "time_entries" in req.full_url:
+            if "identity_id=" in req.full_url and "team=true" not in req.full_url:  # what FreshBooks answers
+                raise urllib.error.HTTPError(req.full_url, 422, "Unprocessable", {}, io.BytesIO(
+                    b'{"errorCode": 1001, "message": "team must be true in order to use identity_id filter"}'))
             return FakeResponse(json.dumps({"time_entries": self.existing, "meta": {}}).encode())
         if req.get_method() == "POST":
             self.next_id += 1
