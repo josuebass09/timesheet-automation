@@ -40,7 +40,9 @@ DEFAULTS = {
     "TIMESHEET_LEARN": "true",
     "TIMESHEET_LEARN_EXAMPLES": "3",
     "CLAUDE_BIN": "",
-    "CLAUDE_MODEL": "",
+    # Model for the daily note. The alias follows the newest Sonnet the installed Claude Code knows;
+    # empty uses the user's default model.
+    "CLAUDE_MODEL": "sonnet",
 }
 ENV_PREFIXES = ("FB_", "STANDUP_", "GENERAL_", "DAY_", "SCHEDULE_", "TIMESHEET_", "CLAUDE_", "BACKFILL_",
                 "CONFIRM_")
