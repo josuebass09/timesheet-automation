@@ -71,12 +71,15 @@ class FakeClient:
 
 
 class FakeGitHub:
-    def __init__(self, reject_inline=False):
-        self.reject_inline, self.posted, self.calls = reject_inline, [], []
+    def __init__(self, reject_inline=False, post_status=None, app=APP):
+        self.reject_inline, self.post_status, self.app = reject_inline, post_status, app
+        self.posted, self.calls = [], []
 
     def request(self, method, path, body=None, accept=None):
         self.calls.append((method, path))
         if method == "POST":
+            if self.post_status:
+                raise urllib.error.HTTPError(path, self.post_status, "Forbidden", {}, None)
             if self.reject_inline and body.get("comments"):
                 raise urllib.error.HTTPError(path, 422, "Unprocessable Entity", {}, None)
             self.posted.append(body)
@@ -86,7 +89,9 @@ class FakeGitHub:
         if "/pulls/7/files" in path:
             return FILES if "page=1" in path else []
         if "/contents/app.py" in path:
-            return APP
+            if isinstance(self.app, Exception):
+                raise self.app
+            return self.app
         if "/contents/logo.png" in path:
             return "\x89PNG\x00"
         raise AssertionError(f"unexpected request {method} {path}")
@@ -103,6 +108,12 @@ class PatchTest(unittest.TestCase):
     def test_commentable_lines_and_hunks(self):
         self.assertEqual(ai.parse_patch(PATCH), {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 11: 1, 12: 1, 13: 1})
         self.assertEqual(ai.parse_patch(""), {})
+
+    def test_lines_are_split_on_newline_only(self):
+        patch = "@@ -1,2 +1,3 @@\n a\x0cb\n+c\u2028d\n e"
+        self.assertEqual(ai.parse_patch(patch), {1: 0, 2: 0, 3: 0})
+        self.assertEqual(ai.split_lines("a\x0cb\r\nc\n"), ["a\x0cb\r", "c"])
+        self.assertEqual(ai.split_lines("a\n\n"), ["a", ""])
 
     def test_clean_strips_dot_slash_and_orders_lines(self):
         f = ai.clean(finding(2, start=4, file="./app.py"))
@@ -122,6 +133,14 @@ class ContextTest(unittest.TestCase):
         self.assertNotIn('<file path="logo.png">', text)  # binary
         self.assertNotIn('<file path="old.py">', text)    # removed
         self.assertFalse(any("/contents/old.py" in p for _, p in gh.calls))
+
+        odd = FakeGitHub(app="x = 1\x0c\r\ny = 2\n")
+        odd_text, _ = ai.build_context(odd, ai.load_pull_request(odd, "o/r", 7), 10**6)
+        self.assertIn('<file path="app.py">\n    1  x = 1\x0c\n    2  y = 2\n</file>', odd_text)
+        down = FakeGitHub(app=urllib.error.URLError("connection reset"))
+        down_text, omitted = ai.build_context(down, ai.load_pull_request(down, "o/r", 7), 10**6)
+        self.assertNotIn('<file path="app.py">', down_text)  # a network error leaves the file out, no crash
+        self.assertEqual(omitted, [])
 
         _, omitted = ai.build_context(gh, pr, text.index('\n<file path="app.py">') + 5)
         self.assertEqual(omitted, ["app.py"])
@@ -229,7 +248,41 @@ class RunTest(unittest.TestCase):
         self.assertIn("comment is stale (`app.py:8`, corrected)", body)
         self.assertIn("**Why rejected:** intended change", body)
         self.assertIn("Not verified by the peer (1)", body)
-        self.assertNotIn("<details open>", body)
+        self.assertIn("The peer gave no verdict for 1 finding(s)", body)
+        self.assertIn("<details open><summary>Not verified by the peer (1)", body)
+
+    def test_peer_skipping_a_severe_finding_fails_the_check(self):
+        first = {"summary": "s", "findings": [finding(4, "critical", title="severe"), finding(2, title="small")]}
+        peer = {"summary": "p", "missed": [], "verdicts": [
+            {"id": "R2", "verdict": "rejected", "reason": "no", "finding": first["findings"][1]}]}
+        client = FakeClient({REVIEWER: message(first), PEER: message(peer)})
+        gh, log = FakeGitHub(), []
+        self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=client, out=log.append), 1)
+        self.assertIn("The peer gave no verdict for 1 finding(s) at critical", log[-1])
+        self.assertEqual(gh.posted[0]["comments"], [])
+
+    def test_job_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "summary.md")
+            env = {"FAIL_ON": "none", "GITHUB_STEP_SUMMARY": path}
+            ai.run("o/r", 7, False, env, gh=FakeGitHub(), client=FakeClient(self.replies()), out=lambda _: None)
+            text = Path(path).read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("## AI peer review"))
+            self.assertIn("### Inline comments", text)
+            self.assertIn("**`app.py:4`**", text)
+            self.assertIn("**`app.py:11-12`**", text)
+            self.assertIn("Posted to [pull request #7](https://github.com/o/r/pull/7).", text)
+
+            os.remove(path)  # written before posting, so a failed POST still leaves the review on the run page
+            with self.assertRaises(urllib.error.HTTPError):
+                ai.run("o/r", 7, False, env, gh=FakeGitHub(post_status=403), client=FakeClient(self.replies()),
+                       out=lambda _: None)
+            self.assertIn("## AI peer review", Path(path).read_text(encoding="utf-8"))
+
+            os.remove(path)
+            ai.run("o/r", 7, False, dict(env, MAX_PROMPT_CHARS="50"), gh=FakeGitHub(), client=FakeClient({}),
+                   out=lambda _: None)
+            self.assertIn("Skipped: the diff is", Path(path).read_text(encoding="utf-8"))
 
     def test_fail_on_none_passes(self):
         gh = FakeGitHub()
@@ -334,6 +387,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("python .github/scripts/ai_review.py", text)
         self.assertIn("pull-requests: write", text)
         self.assertIn("id-token: write", text)
+        self.assertIn("github.actor == github.repository_owner", text)  # the federation rule accepts only the owner
         for name in ("FEDERATION_RULE_ID", "ORGANIZATION_ID", "SERVICE_ACCOUNT_ID", "WORKSPACE_ID", "IDENTITY_TOKEN_FILE"):
             self.assertIn(f"ANTHROPIC_{name}:", text)
         self.assertNotIn("ANTHROPIC_API_KEY:", text)  # an API key, even empty, would win over federation

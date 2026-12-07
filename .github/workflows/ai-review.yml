@@ -25,10 +25,12 @@ concurrency:
 jobs:
   review:
     name: Two-model review
-    # Skip pull requests from forks, and review drafts once they are ready.
+    # Skip pull requests from forks, review drafts once they are ready, and run only for the
+    # repository owner: the federation rule rejects anyone else (collaborators, Dependabot).
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

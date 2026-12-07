@@ -170,15 +170,23 @@ def read_file(gh, pr: PullRequest, path: str):
     try:
         text = gh.request("GET", f"/repos/{pr.repo}/contents/{urllib.parse.quote(path)}?ref={pr.head_sha}",
                           accept="application/vnd.github.raw+json")
-    except urllib.error.HTTPError:
+    except OSError:  # HTTPError, URLError and timeouts: leave this file's full text out
         return None
     return None if "\x00" in text else text
+
+
+def split_lines(text: str) -> list:
+    """Lines as GitHub numbers them: split on newline only, unlike str.splitlines()."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
 
 
 def parse_patch(patch: str) -> dict:
     """Map each new-file line a review comment can point at to the index of its hunk."""
     lines, hunk, new = {}, -1, 0
-    for raw in patch.splitlines():
+    for raw in split_lines(patch):
         if raw.startswith("@@"):
             hunk += 1
             new = int(raw.split("+", 1)[1].split(" ", 1)[0].split(",")[0])
@@ -203,7 +211,7 @@ def build_context(gh, pr: PullRequest, limit: int):
         content = read_file(gh, pr, f["filename"])
         if content is None:
             continue
-        numbered = "".join(f"{n:>5}  {line}\n" for n, line in enumerate(content.splitlines(), 1))
+        numbered = "".join(f"{n:>5}  {line.rstrip(chr(13))}\n" for n, line in enumerate(split_lines(content), 1))
         block = f'\n<file path="{f["filename"]}">\n{numbered}</file>\n'
         if len(text) + len(block) > limit:
             omitted.append(f["filename"])
@@ -389,8 +397,10 @@ def build_review(pr, posted, rejected, unverified, reviewer_summary, peer_summar
         out += [f"- {headline(f)} ({where(f)})<br>**Why rejected:** {reason}" for f, reason in rejected]
         out += ["", "</details>", ""]
     if unverified:
-        out += [f"<details{' open' if peer_error else ''}><summary>Not verified by the peer ({len(unverified)})"
-                "</summary>", ""]
+        if not peer_error:
+            out += [f"> The peer gave no verdict for {len(unverified)} finding(s). They are listed below, not posted "
+                    "inline, and count toward FAIL_ON as if confirmed.", ""]
+        out += [f"<details open><summary>Not verified by the peer ({len(unverified)})</summary>", ""]
         out += [f"- {headline(f)} ({where(f)}). {f['explanation']}" for f in unverified]
         out += ["", "</details>", ""]
     out += ["<details><summary>First review summary</summary>", "", reviewer_summary, "", "</details>", ""]
@@ -420,9 +430,29 @@ def post(gh, pr: PullRequest, review: dict, dry_run: bool, out) -> None:
             raise
         out("::warning::GitHub rejected the inline comments; posting them in the review body instead.")
         extra = "\n\n### Inline comments GitHub did not accept\n\n" + "\n\n---\n\n".join(
-            f"`{c['path']}:{c['line']}`\n\n{c['body']}" for c in review["comments"])
+            f"`{span(c)}`\n\n{c['body']}" for c in review["comments"])
         body = (review["body"] + extra)[:MAX_BODY]
         gh.request("POST", path, {"commit_id": review["commit_id"], "event": "COMMENT", "body": body})
+
+
+def span(comment: dict) -> str:
+    start = comment.get("start_line")
+    lines = f"{start}-{comment['line']}" if start else comment["line"]
+    return f"{comment['path']}:{lines}"
+
+
+def write_summary(path, pr: PullRequest, review: dict, dry_run: bool, server: str) -> None:
+    """Show the review on the Actions run page as well, through the job summary."""
+    if not path:
+        return
+    parts = [review["body"]]
+    if review.get("comments"):
+        parts.append("### Inline comments")
+        parts += [f"**`{span(c)}`**\n\n{c['body']}" for c in review["comments"]]
+    parts.append("Dry run: not posted." if dry_run else
+                 f"Posted to [pull request #{pr.number}]({server}/{pr.repo}/pull/{pr.number}).")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write("\n\n".join(parts) + "\n")
 
 
 def notice(pr: PullRequest, text: str) -> dict:
@@ -442,17 +472,23 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
     if not pr.files:
         out("No changed files to review.")
         return 0
+    summary, server = env.get("GITHUB_STEP_SUMMARY"), env.get("GITHUB_SERVER_URL") or "https://github.com"
+
+    def publish(review: dict) -> None:
+        write_summary(summary, pr, review, dry_run, server)  # first, so the run page has it even if posting fails
+        post(gh, pr, review, dry_run, out)
+
     try:
         context, omitted = build_context(gh, pr, int(setting("MAX_PROMPT_CHARS")))
     except ReviewError as e:
-        post(gh, pr, notice(pr, f"Skipped: {e}."), dry_run, out)
+        publish(notice(pr, f"Skipped: {e}."))
         return 0
     try:
         refresh_identity_token(env)
         client = client or make_client()
         first, served_first = ask(client, reviewer, effort, REVIEWER_SYSTEM, context, REVIEW_SCHEMA, out)
     except ReviewError as e:
-        post(gh, pr, notice(pr, f"The first review failed: {e}."), dry_run, out)
+        publish(notice(pr, f"The first review failed: {e}."))
         out(f"::error::The first review failed: {e}")
         return 1
     findings = [dict(clean(f), id=f"R{n}") for n, f in enumerate(first["findings"], 1)]
@@ -471,15 +507,20 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
     models = (reviewer, peer, [(reviewer, served_first), (peer, served_peer)])
     review = build_review(pr, posted, rejected, unverified, first["summary"], (peer_out or {}).get("summary", ""),
                           models, omitted, peer_error)
-    post(gh, pr, review, dry_run, out)
+    publish(review)
 
     if peer_error:
         out(f"::error::The peer review failed: {peer_error}")
         return 1
     if fail_on in SEVERITIES:
-        blocking = [f for f, _, _ in posted if SEVERITIES.index(f["severity"]) <= SEVERITIES.index(fail_on)]
+        rank = SEVERITIES.index(fail_on)
+        blocking = [f for f, _, _ in posted if SEVERITIES.index(f["severity"]) <= rank]
+        skipped = [f for f in unverified if SEVERITIES.index(f["severity"]) <= rank]
         if blocking:
             out(f"::error::{len(blocking)} verified finding(s) at {fail_on} severity or above.")
+        if skipped:
+            out(f"::error::The peer gave no verdict for {len(skipped)} finding(s) at {fail_on} severity or above.")
+        if blocking or skipped:
             return 1
     return 0
 
