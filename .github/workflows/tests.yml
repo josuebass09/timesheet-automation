@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -76,3 +77,64 @@ jobs:
 
       - name: Validate plugin
         run: claude plugin validate --strict .
+
+  # Two-model review (.github/scripts/ai_review.py) that runs after the regression tests above.
+  # A first model reviews the change. A second, different model checks that review against the
+  # code (confirms, corrects or rejects each finding and adds what was missed), confirms the
+  # change works and is covered by tests, and approves the pull request or requests changes.
+  # It gets the real results of the test jobs, and the approval needs them to pass whatever the
+  # model says. Only findings that pass the second review are posted inline.
+  #
+  # Authenticates to Anthropic with Workload Identity Federation: GitHub issues a short-lived
+  # OIDC token for each run and Anthropic exchanges it for an access token. No API key is
+  # stored in the repository. The federation rule in the Claude Console only accepts
+  # pull_request runs of this repository started by the repository owner.
+  review:
+    # Branch protection on main requires a check with this exact name: rename it there first.
+    name: Two-model review
+    needs: [test, validate]
+    # Run after the tests even when they fail (the review reports which ones), but not for pushes,
+    # drafts, forks, or anyone but the repository owner: the federation rule rejects everyone else.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read     # lists this run's test jobs for the review
+      id-token: write   # lets the job request GitHub's OIDC token for the Anthropic exchange
+    concurrency:
+      group: ai-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install the Anthropic SDK
+        run: python -m pip install "anthropic==2.12.0"
+
+      - name: Review
+        env:
+          # Workload Identity Federation (identifiers, not secrets). Do not also set
+          # ANTHROPIC_API_KEY here: an API key, even an empty one, takes precedence.
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_018BG4XzzYw7UoKkkTt9yfUv
+          ANTHROPIC_ORGANIZATION_ID: 16d899fb-3827-44a8-9a47-26fcce3434aa
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01XV2g4VK4Wy1yQLk874HfKn
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01K8quPx3HAL7hWoJnEUwzm5
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc-token   # the script writes it
+          GITHUB_TOKEN: ${{ github.token }}
+          TESTS_RESULT: ${{ needs.test.result }}         # success, failure or cancelled
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          REVIEWER_MODEL: claude-sonnet-5-5   # objective code review
+          PEER_MODEL: claude-opus-5-5         # checks that review and the tests, then approves or requests changes
+          REVIEW_EFFORT: high
+          FAIL_ON: critical                   # a verified finding this severe always blocks; "none" leaves it to the peer
+        run: python .github/scripts/ai_review.py
