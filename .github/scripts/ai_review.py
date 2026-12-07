@@ -648,9 +648,16 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
         return 0
     gh = gh or GitHub(env.get("GITHUB_TOKEN", ""), env.get("GITHUB_API_URL", "https://api.github.com"))
     pr = load_pull_request(gh, repo, number)
+    tested = env.get("HEAD_SHA")  # the commit this workflow run tested
+    if tested and tested != pr.head_sha:
+        # A newer push gets its own run. Reviewing the new head with this run's test results, or dismissing the
+        # newer run's review, would be wrong, so post nothing.
+        out(f"::error::The pull request moved to {pr.head_sha[:7]} after this run tested {tested[:7]}; "
+            "the newer commit gets its own review, so nothing was posted.")
+        return 1
     if not pr.files:
-        out("No changed files to review.")
-        return 0
+        out("::error::No changed files to review, so the pull request is not approved.")
+        return 1
     summary, server = env.get("GITHUB_STEP_SUMMARY"), env.get("GITHUB_SERVER_URL") or "https://github.com"
 
     def publish(review: dict):

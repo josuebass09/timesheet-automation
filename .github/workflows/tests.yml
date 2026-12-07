@@ -93,14 +93,13 @@ jobs:
     # Branch protection on main requires a check with this exact name: rename it there first.
     name: Two-model review
     needs: [test, validate]
-    # Run after the tests even when they fail (the review reports which ones), but not for pushes,
-    # drafts, forks, or anyone but the repository owner: the federation rule rejects everyone else.
+    # Run after the tests even when they fail (the review reports which ones), for every pull request
+    # that is ready for review. Do not skip runs this job cannot review: a skipped required check
+    # counts as passing. The first step fails them instead.
     if: >-
       !cancelled() &&
       github.event_name == 'pull_request' &&
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor == github.repository_owner
+      github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -112,6 +111,20 @@ jobs:
       group: ai-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
+      - name: Check that this run can be reviewed
+        env:
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          BY_OWNER: ${{ github.actor == github.repository_owner }}
+        run: |
+          if [ "$FROM_FORK" = true ]; then
+            echo "::error::Pull requests from forks get no Anthropic access, so this one is not reviewed or approved. Push its commits to a branch of this repository and open the pull request from there."
+            exit 1
+          fi
+          if [ "$BY_OWNER" != true ]; then
+            echo "::error::The Anthropic federation rule only accepts runs started by the repository owner, so this one is not reviewed or approved. The owner can push a commit, or close and reopen the pull request."
+            exit 1
+          fi
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-python@v6
@@ -131,6 +144,7 @@ jobs:
           ANTHROPIC_WORKSPACE_ID: wrkspc_01K8quPx3HAL7hWoJnEUwzm5
           ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc-token   # the script writes it
           GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}   # the commit the tests ran on
           TESTS_RESULT: ${{ needs.test.result }}         # success, failure or cancelled
           VALIDATE_RESULT: ${{ needs.validate.result }}
           REVIEWER_MODEL: claude-sonnet-5-5   # objective code review
