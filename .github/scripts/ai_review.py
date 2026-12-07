@@ -11,7 +11,8 @@ the same workflow run, checks that the change works as described and that tests 
 it, and approves or requests changes. The approval is only posted when the tests passed
 and no verified finding at FAIL_ON severity is left, whatever the model says.
 
-Runs from .github/workflows/ai-review.yml. To try it on a pull request without posting:
+Runs from the last job of .github/workflows/tests.yml, after the regression tests. To try it on a pull
+request without posting:
 
     ANTHROPIC_API_KEY=... python .github/scripts/ai_review.py --repo OWNER/NAME --pr 12 --dry-run
 """
@@ -537,7 +538,7 @@ def build_review(pr, posted, rejected, unverified, reviewer_summary, peer_summar
     for requested, actual in served:
         if actual and actual != requested:
             out += [f"`{requested}` declined part of the work; `{actual}` answered in its place.", ""]
-    out.append("<sub>Posted by .github/workflows/ai-review.yml. AI findings can be wrong; "
+    out.append("<sub>Posted by the Two-model review job in .github/workflows/tests.yml. AI findings can be wrong; "
                "the peer step reduces that but does not remove it. The regression tests are real runs.</sub>")
     body = "\n".join(out)
     if len(body) > MAX_BODY:
@@ -588,7 +589,11 @@ def post(gh, pr: PullRequest, review: dict, dry_run: bool, out):
 
 
 def dismiss_stale(gh, pr: PullRequest, keep, out) -> None:
-    """Dismiss this workflow's change requests on earlier commits, so only the newest decision counts."""
+    """Dismiss this workflow's earlier approvals and change requests, so only the newest review counts.
+
+    Runs after every review this workflow posts, including a failure notice, so an approval of an earlier
+    commit does not stay on the pull request when the newest run did not approve.
+    """
     try:
         reviews, page = [], 1
         while True:
@@ -598,11 +603,12 @@ def dismiss_stale(gh, pr: PullRequest, keep, out) -> None:
                 break
             page += 1
         for r in reviews:
-            if r["state"] == "CHANGES_REQUESTED" and (r.get("user") or {}).get("login") == BOT and r["id"] != keep:
+            if r["state"] in ("APPROVED", "CHANGES_REQUESTED") and (r.get("user") or {}).get("login") == BOT \
+                    and r["id"] != keep:
                 gh.request("PUT", f"/repos/{pr.repo}/pulls/{pr.number}/reviews/{r['id']}/dismissals",
                            {"message": f"Superseded by the AI review of {pr.head_sha[:7]}.", "event": "DISMISS"})
     except (OSError, ValueError, KeyError, TypeError) as e:
-        out(f"::warning::Could not dismiss earlier AI change requests: {e}")
+        out(f"::warning::Could not dismiss earlier AI reviews: {e}")
 
 
 def span(comment: dict) -> str:
@@ -649,13 +655,18 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
 
     def publish(review: dict):
         write_summary(summary, pr, review, dry_run, server)  # first, so the run page has it even if posting fails
-        return post(gh, pr, review, dry_run, out)
+        answer = post(gh, pr, review, dry_run, out)
+        if not dry_run:
+            dismiss_stale(gh, pr, (answer or {}).get("id"), out)
+        return answer
 
     try:
         context, omitted = build_context(gh, pr, int(setting("MAX_PROMPT_CHARS")))
     except ReviewError as e:
-        publish(notice(pr, f"Skipped: {e}."))
-        return 0
+        # Fail: the required check must not pass without an approval. Split the pull request or raise the limit.
+        publish(notice(pr, f"Skipped: {e}. The pull request is not approved: split it, or raise MAX_PROMPT_CHARS."))
+        out(f"::error::Not reviewed: {e}.")
+        return 1
     try:
         refresh_identity_token(env)
         client = client or make_client()
@@ -688,9 +699,7 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
     models = (reviewer, peer, [(reviewer, served_first), (peer, served_peer)])
     review = build_review(pr, posted, rejected, unverified, first["summary"], (peer_out or {}).get("summary", ""),
                           models, omitted, peer_error, decision)
-    answer = publish(review)
-    if review["event"] != "COMMENT" and not dry_run:
-        dismiss_stale(gh, pr, (answer or {}).get("id"), out)
+    publish(review)
 
     if peer_error:
         out(f"::error::The peer review failed: {peer_error}")

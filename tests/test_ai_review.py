@@ -369,9 +369,11 @@ class RunTest(unittest.TestCase):
             with self.assertRaises(AssertionError):  # federation settings count as credentials
                 ai.run("o/r", 7, False, {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_x"}, gh=gh, out=lambda _: None)
         gh.calls.clear()
-        client = FakeClient({})
-        self.assertEqual(ai.run("o/r", 7, False, {"MAX_PROMPT_CHARS": "50"}, gh=gh, client=client), 0)
+        client, log = FakeClient({}), []
+        self.assertEqual(ai.run("o/r", 7, False, {"MAX_PROMPT_CHARS": "50"}, gh=gh, client=client, out=log.append), 1)
         self.assertIn("Skipped: the diff is", gh.posted[0]["body"])
+        self.assertIn("The pull request is not approved", gh.posted[0]["body"])
+        self.assertTrue(log[-1].startswith("::error::Not reviewed: the diff is"))  # the required check must not pass
         self.assertEqual(client.calls, [])
 
     def test_dry_run_prints_instead_of_posting(self):
@@ -464,7 +466,18 @@ class DecisionTest(unittest.TestCase):
                    {"id": 6, "state": "CHANGES_REQUESTED", "user": {"login": "josuebass09"}},
                    {"id": 7, "state": "APPROVED", "user": {"login": "github-actions[bot]"}}]
         _, gh, _, _ = self.run_review(gh=FakeGitHub(reviews=earlier), decision="request_changes")
-        self.assertEqual(gh.dismissed, [5])  # not a person's review, and not the one just posted (101)
+        self.assertEqual(gh.dismissed, [5, 7])  # not a person's review, and not the one just posted (101)
+
+    def test_an_earlier_approval_is_dismissed_when_the_new_run_does_not_approve(self):
+        earlier = [{"id": 7, "state": "APPROVED", "user": {"login": "github-actions[bot]"}}]
+        gh = FakeGitHub(reviews=earlier)
+        code = ai.run("o/r", 7, False, dict(PASSED, MAX_PROMPT_CHARS="50"), gh=gh, client=FakeClient({}),
+                      out=lambda _: None)
+        self.assertEqual((code, gh.posted[0]["event"], gh.dismissed), (1, "COMMENT", [7]))
+
+    def test_footer_points_to_the_tests_workflow(self):
+        _, gh, _, _ = self.run_review()
+        self.assertIn("Posted by the Two-model review job in .github/workflows/tests.yml.", gh.posted[0]["body"])
 
 
 class IdentityTokenTest(unittest.TestCase):
