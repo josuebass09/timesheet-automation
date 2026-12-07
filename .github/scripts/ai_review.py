@@ -277,6 +277,22 @@ def refresh_identity_token(env) -> None:
         fh.write(token)
 
 
+JSON_TYPES = {"string": str, "boolean": bool, "array": list, "object": dict, "integer": int}
+
+
+def invalid_fields(data, schema: dict) -> list:
+    """Required top-level fields that are missing or of the wrong type, so a bad reply fails as a review error."""
+    if not isinstance(data, dict):
+        return ["(the reply is not a JSON object)"]
+    bad = []
+    for name in schema["required"]:
+        kind = schema["properties"][name]["type"]
+        value = data.get(name)
+        if not isinstance(value, JSON_TYPES[kind]) or (kind == "integer" and isinstance(value, bool)):
+            bad.append(name)
+    return bad
+
+
 def ask(client, model: str, effort: str, system: str, prompt: str, schema: dict, log=print):
     """Run one review and return (parsed JSON, model that served it)."""
     try:
@@ -313,6 +329,9 @@ def ask(client, model: str, effort: str, system: str, prompt: str, schema: dict,
             continue
     else:
         raise ReviewError(f"{model} did not return valid JSON")
+    bad = invalid_fields(data, schema)
+    if bad:
+        raise ReviewError(f"{model} returned JSON without valid {', '.join(bad)}")
     log(f"{model} (served by {message.model}): "
           f"{message.usage.input_tokens} input tokens, {message.usage.output_tokens} output tokens")
     return data, message.model

@@ -208,6 +208,9 @@ class AskTest(unittest.TestCase):
             "declined to review (category: cyber)": message(stop="refusal", blocks=[]),
             "ran out of output tokens": message(stop="max_tokens", blocks=[NS(type="text", text='{"s')]),
             "did not return valid JSON": message(blocks=[NS(type="text", text="no json")]),
+            "returned JSON without valid findings": message({"summary": "s", "findings": "none"}),
+            "returned JSON without valid summary, findings": message({}),
+            "returned JSON without valid (the reply is not a JSON object)": message([1, 2]),
             "request failed: overloaded": RuntimeError("overloaded"),
         }
         for expected, reply in cases.items():
@@ -346,6 +349,15 @@ class RunTest(unittest.TestCase):
         self.assertIn("The peer review failed", review["body"])
         self.assertIn("<details open><summary>Not verified by the peer (4)", review["body"])
         self.assertIn("::error::The peer review failed", log[-1])
+
+    def test_peer_reply_without_the_decision_fields_is_a_peer_failure(self):
+        for reply in ({}, {"summary": "s", "verdicts": [], "missed": []}):  # an empty reply, then one with no decision
+            gh, log = FakeGitHub(), []
+            client = FakeClient(self.replies(peer_reply=message(reply, model=PEER)))
+            self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=client, out=log.append), 1)
+            self.assertEqual(gh.posted[0]["event"], "COMMENT")
+            self.assertIn("The peer review failed", gh.posted[0]["body"])
+            self.assertIn("returned JSON without valid", log[-1])
 
     def test_first_review_failure(self):
         gh, client = FakeGitHub(), FakeClient({REVIEWER: message(stop="refusal", blocks=[])})
