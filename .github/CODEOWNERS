@@ -1,0 +1,6 @@
+# The Two-model review runs the script and workflow from the pull request it judges, so a pull
+# request that edits them could make its own check pass. Changes under .github/ therefore need a
+# review from a code owner (with "Require review from Code Owners" on in main's branch protection).
+# Authors cannot approve their own pull requests, and the review bot is not a code owner, so these
+# changes merge only when the owner reviews them by hand and merges with the admin bypass.
+/.github/ @josuebass09

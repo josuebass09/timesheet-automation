@@ -411,7 +411,7 @@ def test_results_text(tests: dict) -> str:
 
 
 def decide(peer: dict, tests: dict, blocking: list, skipped: list):
-    """The decision to post, and the reasons the peer's approval was withheld.
+    """The decision to post, and the reasons that block an approval (reported whoever decided against it).
 
     The peer can request changes on its own. An approval also needs passing regression tests, no finding at
     FAIL_ON severity left, and the peer's own functionality and test checks, so a model reading untrusted
@@ -421,7 +421,8 @@ def decide(peer: dict, tests: dict, blocking: list, skipped: list):
     if tests["ok"] is None:
         withheld.append("the regression test results are not available")
     elif not tests["ok"]:
-        withheld.append("the regression tests failed")
+        detail = failed_jobs(tests)
+        withheld.append("the regression tests failed" + (f": {detail}" if detail else ""))
     if blocking:
         withheld.append(f"{len(blocking)} verified finding(s) at FAIL_ON severity or above")
     if skipped:
@@ -430,9 +431,18 @@ def decide(peer: dict, tests: dict, blocking: list, skipped: list):
         withheld.append("the peer found the functionality incorrect")
     if not peer["tests_cover_changes"]:
         withheld.append("the peer found the change not covered by tests")
-    if peer["decision"] != "approve":
-        return "request_changes", []
-    return ("request_changes", withheld) if withheld else ("approve", [])
+    return ("approve", []) if peer["decision"] == "approve" and not withheld else ("request_changes", withheld)
+
+
+def failed_jobs(tests: dict) -> str:
+    return "; ".join(
+        j["name"] + (f" ({', '.join(j['failed_steps'])})" if j["failed_steps"] else f" ({j['conclusion']})")
+        for j in tests["jobs"] if j["conclusion"] not in ("success", "skipped"))
+
+
+def command_text(text: str) -> str:
+    """Text for a GitHub Actions workflow command (::error::), which keeps line breaks only when encoded."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def cell(text: str) -> str:
@@ -444,12 +454,10 @@ def tests_line(tests: dict) -> str:
         return "⚠️ results not available"
     if tests["ok"]:
         return "✅ passed" + (f" ({len(tests['jobs'])} jobs)" if tests["jobs"] else "")
-    failed = [j for j in tests["jobs"] if j["conclusion"] not in ("success", "skipped")]
-    if not failed:
+    detail = failed_jobs(tests)
+    if not detail:
         return "❌ failed (" + ", ".join(f"{k} jobs {v or 'unknown'}" for k, v in tests["needs"].items()) + ")"
-    return "❌ failed: " + cell("; ".join(
-        j["name"] + (f" ({', '.join(j['failed_steps'])})" if j["failed_steps"] else f" ({j['conclusion']})")
-        for j in failed))
+    return "❌ failed: " + cell(detail)
 
 
 def decision_section(d: dict, peer_model: str) -> list:
@@ -720,12 +728,13 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
     skipped = [f for f in unverified if SEVERITIES.index(f["severity"]) <= rank]
     decision = None
     if peer_out:
-        verdict, withheld = decide(peer_out, tests, blocking, skipped)
-        decision = {"decision": verdict, "withheld": withheld, "tests": tests, "peer": peer_out}
+        verdict, reasons = decide(peer_out, tests, blocking, skipped)
+        withheld = reasons if peer_out["decision"] == "approve" else []  # the code overruled the peer's approval
+        decision = {"decision": verdict, "reasons": reasons, "withheld": withheld, "tests": tests, "peer": peer_out}
     models = (reviewer, peer, [(reviewer, served_first), (peer, served_peer)])
     review = build_review(pr, posted, rejected, unverified, first["summary"], (peer_out or {}).get("summary", ""),
                           models, omitted, peer_error, decision)
-    publish(review)
+    answer = publish(review)
 
     if peer_error:
         out(f"::error::The peer review failed: {peer_error}")
@@ -735,8 +744,14 @@ def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=pr
     if skipped:
         out(f"::error::The peer gave no verdict for {len(skipped)} finding(s) at {fail_on} severity or above.")
     if decision["decision"] == "request_changes":
-        why = f" (approval withheld: {'; '.join(decision['withheld'])})" if decision["withheld"] else ""
-        out(f"::error::{peer} requested changes{why}.")
+        # Say why in the log itself, not only in the review on the pull request.
+        lines = [f"{peer} approved, but the approval was withheld:" if decision["withheld"]
+                 else f"{peer} requested changes:"]
+        lines += [f"- {reason}" for reason in decision["reasons"]]
+        lines += [f"- Required: {change}" for change in decision["peer"]["required_changes"]]
+        if (answer or {}).get("html_url"):
+            lines.append(f"Full review: {answer['html_url']}")
+        out("::error::" + command_text("\n".join(lines)))
         return 1
     return 0
 
