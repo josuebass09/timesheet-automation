@@ -1,0 +1,58 @@
+name: ai-review
+
+# Two-model review on every pull request: a first model reviews the change, a second,
+# different model checks that review (confirms, corrects or rejects each finding and adds
+# what was missed). Only findings that pass the second review are posted inline.
+#
+# Authenticates to Anthropic with Workload Identity Federation: GitHub issues a short-lived
+# OIDC token for each run and Anthropic exchanges it for an access token. No API key is
+# stored in the repository. The federation rule in the Claude Console only accepts
+# pull_request runs of this repository started by the repository owner.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write   # lets the job request GitHub's OIDC token for the Anthropic exchange
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Two-model review
+    # Skip pull requests from forks, and review drafts once they are ready.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install the Anthropic SDK
+        run: python -m pip install "anthropic==2.12.0"
+
+      - name: Review
+        env:
+          # Workload Identity Federation (identifiers, not secrets). Do not also set
+          # ANTHROPIC_API_KEY here: an API key, even an empty one, takes precedence.
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_018BG4XzzYw7UoKkkTt9yfUv
+          ANTHROPIC_ORGANIZATION_ID: 16d899fb-3827-44a8-9a47-26fcce3434aa
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01XV2g4VK4Wy1yQLk874HfKn
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01K8quPx3HAL7hWoJnEUwzm5
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc-token   # the script writes it
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEWER_MODEL: claude-sonnet-5-5   # first review
+          PEER_MODEL: claude-opus-5-5         # checks the first review
+          REVIEW_EFFORT: high
+          FAIL_ON: critical                   # fail the check on verified findings this severe; "none" to never fail
+        run: python .github/scripts/ai_review.py

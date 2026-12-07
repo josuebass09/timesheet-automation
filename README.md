@@ -247,6 +247,15 @@ claude plugin validate .
 
 On every push, GitHub Actions runs the tests on macOS, Linux and Windows with Python 3.9 and 3.13 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). Integration tests with the real system also run there: Keychain, DPAPI, PowerShell, launchd, Task Scheduler, systemd and the confirmation windows. They create keychains and scheduled tasks, so on your computer they only run if you set `TIMESHEET_NATIVE_TESTS=1`.
 
+### AI review on pull requests
+
+Each pull request gets a review from two different models ([`.github/workflows/ai-review.yml`](.github/workflows/ai-review.yml)). Claude Sonnet reviews the change first. Claude Opus then checks that review against the code: it confirms, corrects or rejects each finding and adds what the first review missed. Only findings that pass the second review are posted as inline comments, and the review lists what was rejected and why. The check fails when a verified finding is `critical` (set `FAIL_ON: none` to turn that off). The job signs in to Anthropic with [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions), so no API key is stored in the repository: GitHub gives each run a short-lived token, and the federation rule in the Claude Console only accepts pull request runs of this repository started by its owner. To see the review for a pull request without posting it:
+
+```bash
+pip install anthropic==2.12.0
+ANTHROPIC_API_KEY=... python3 .github/scripts/ai_review.py --repo josuebass09/timesheet-automation --pr 12 --dry-run
+```
+
 ## License
 
 [MIT](LICENSE)
