@@ -96,7 +96,8 @@ class FakeGitHub:
                 raise urllib.error.HTTPError(path, 422, "Unprocessable Entity", {}, None)
             self.posted.append(body)
             state = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}.get(body["event"], "COMMENTED")
-            review = {"id": 100 + len(self.posted), "state": state, "user": {"login": "github-actions[bot]"}}
+            review = {"id": 100 + len(self.posted), "state": state, "user": {"login": "github-actions[bot]"},
+                      "html_url": f"https://github.com/o/r/pull/7#pullrequestreview-{100 + len(self.posted)}"}
             self.reviews.append(review)
             return review
         if method == "PUT" and path.endswith("/dismissals"):
@@ -448,9 +449,11 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(review["event"], "REQUEST_CHANGES")
         self.assertIn("| Regression tests (this run) | ❌ failed: windows-latest · Python 3.9 (Plugin tests) |",
                       review["body"])
-        self.assertIn("approval was withheld: the regression tests failed.", review["body"])
-        self.assertIn("::error::claude-opus-5-5 requested changes (approval withheld: the regression tests failed).",
-                      log[-1])
+        self.assertIn("approval was withheld: the regression tests failed: windows-latest · Python 3.9 (Plugin tests).",
+                      review["body"])
+        self.assertEqual(log[-1], "::error::claude-opus-5-5 approved, but the approval was withheld:%0A"
+                                  "- the regression tests failed: windows-latest · Python 3.9 (Plugin tests)%0A"
+                                  "Full review: https://github.com/o/r/pull/7#pullrequestreview-101")
 
     def test_job_list_failure_falls_back_to_the_overall_result(self):
         gh = FakeGitHub(jobs=urllib.error.URLError("timeout"))
@@ -467,7 +470,18 @@ class DecisionTest(unittest.TestCase):
         self.assertIn("| Functionality | ❌ total() handles an empty list |", review["body"])
         self.assertIn("**Required changes:**\n\n1. Return 0 for a missing price in app.py:4.", review["body"])
         self.assertNotIn("withheld", review["body"])
-        self.assertEqual(log[-1], "::error::claude-opus-5-5 requested changes.")
+        self.assertEqual(log[-1], "::error::claude-opus-5-5 requested changes:%0A"
+                                  "- the peer found the functionality incorrect%0A"
+                                  "- Required: Return 0 for a missing price in app.py:4.%0A"
+                                  "Full review: https://github.com/o/r/pull/7#pullrequestreview-101")
+
+    def test_the_error_names_failing_tests_when_the_peer_requests_changes(self):
+        code, gh, _, log = self.run_review({"TESTS_RESULT": "cancelled", "GITHUB_RUN_ID": "55",
+                                            "GITHUB_RUN_ATTEMPT": "2"}, decision="request_changes")
+        self.assertEqual(code, 1)
+        self.assertNotIn("withheld", gh.posted[0]["body"])  # the peer decided; the code did not overrule it
+        self.assertIn("requested changes:%0A- the regression tests failed: windows-latest · Python 3.9 (Plugin tests)",
+                      log[-1])
 
     def test_peer_checks_withhold_its_own_approval(self):
         code, gh, _, _ = self.run_review(works=False, covered=False)
@@ -558,6 +572,12 @@ class IdentityTokenTest(unittest.TestCase):
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_changes_to_ci_and_the_review_gate_need_the_owner(self):
+        # The gate runs the script and workflow from the pull request it judges, so changes to them need a
+        # code owner's review, which an author cannot give to their own pull request.
+        owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
+        self.assertIn("/.github/ @josuebass09", owners)
+
     def test_review_runs_after_the_regression_tests(self):
         workflows = ROOT / ".github" / "workflows"
         self.assertFalse((workflows / "ai-review.yml").exists())  # the review lives in the tests workflow
