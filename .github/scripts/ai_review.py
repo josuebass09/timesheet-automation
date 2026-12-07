@@ -462,7 +462,10 @@ def notice(pr: PullRequest, text: str) -> dict:
 def run(repo: str, number: int, dry_run: bool, env, gh=None, client=None, out=print) -> int:
     setting = lambda name: env.get(name) or DEFAULTS[name]  # noqa: E731
     reviewer, peer, effort = setting("REVIEWER_MODEL"), setting("PEER_MODEL"), setting("REVIEW_EFFORT")
-    fail_on = setting("FAIL_ON").lower()
+    fail_on = setting("FAIL_ON").strip().lower()
+    if fail_on not in SEVERITIES + ("none",):
+        out(f"::error::FAIL_ON is {fail_on!r}; use one of {', '.join(SEVERITIES)} or none.")
+        return 1
     if client is None and not (env.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_FEDERATION_RULE_ID")):
         out("::warning::No Anthropic credentials (ANTHROPIC_FEDERATION_RULE_ID or ANTHROPIC_API_KEY), "
             "so the AI review was skipped.")

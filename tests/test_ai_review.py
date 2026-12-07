@@ -284,6 +284,14 @@ class RunTest(unittest.TestCase):
                    out=lambda _: None)
             self.assertIn("Skipped: the diff is", Path(path).read_text(encoding="utf-8"))
 
+    def test_unknown_fail_on_fails_before_any_work(self):
+        gh, client, log = FakeGitHub(), FakeClient({}), []
+        self.assertEqual(ai.run("o/r", 7, False, {"FAIL_ON": "critcal"}, gh=gh, client=client, out=log.append), 1)
+        self.assertEqual(log, ["::error::FAIL_ON is 'critcal'; use one of critical, major, minor or none."])
+        self.assertEqual((gh.calls, client.calls), ([], []))
+        self.assertEqual(ai.run("o/r", 7, False, {"FAIL_ON": " Major "}, gh=FakeGitHub(),
+                                client=FakeClient(self.replies()), out=lambda _: None), 1)  # case and spaces are fine
+
     def test_fail_on_none_passes(self):
         gh = FakeGitHub()
         self.assertEqual(ai.run("o/r", 7, False, {"FAIL_ON": "none"}, gh=gh, client=FakeClient(self.replies()), out=lambda _: None), 0)
