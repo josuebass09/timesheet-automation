@@ -376,6 +376,22 @@ class RunTest(unittest.TestCase):
         self.assertTrue(log[-1].startswith("::error::Not reviewed: the diff is"))  # the required check must not pass
         self.assertEqual(client.calls, [])
 
+    def test_a_newer_push_is_left_to_its_own_run(self):
+        gh, client, log = FakeGitHub(reviews=[{"id": 5, "state": "CHANGES_REQUESTED",
+                                               "user": {"login": "github-actions[bot]"}}]), FakeClient({}), []
+        env = dict(ENV, HEAD_SHA="0ld5ha0000")  # the fake pull request's head is abc1234def
+        self.assertEqual(ai.run("o/r", 7, False, env, gh=gh, client=client, out=log.append), 1)
+        self.assertEqual((gh.posted, gh.dismissed, client.calls), ([], [], []))
+        self.assertIn("moved to abc1234 after this run tested 0ld5ha0", log[-1])
+        self.assertEqual(ai.run("o/r", 7, True, dict(ENV, HEAD_SHA="abc1234def", FAIL_ON="none"), gh=FakeGitHub(),
+                                client=FakeClient(self.replies()), out=lambda _: None), 0)  # same commit: reviewed
+
+    def test_no_changed_files_is_not_an_approval(self):
+        gh, log = FakeGitHub(), []
+        with mock.patch.object(ai, "load_pull_request", return_value=ai.PullRequest("o/r", 7, "t", "", "abc1234def")):
+            self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=FakeClient({}), out=log.append), 1)
+        self.assertIn("not approved", log[-1])
+
     def test_dry_run_prints_instead_of_posting(self):
         gh, log = FakeGitHub(), []
         ai.run("o/r", 7, True, {"FAIL_ON": "none"}, gh=gh, client=FakeClient(self.replies()), out=log.append)
@@ -544,7 +560,14 @@ class WorkflowTest(unittest.TestCase):
         for permission in ("pull-requests: write", "id-token: write", "actions: read"):
             self.assertIn(permission, review)
         self.assertIn("ready_for_review", text)  # a draft that becomes ready gets reviewed
-        self.assertIn("github.actor == github.repository_owner", review)  # the federation rule accepts only the owner
+        gate = review[review.index("    if: >-"):review.index("    runs-on:")]
+        self.assertNotIn("repository_owner", gate)  # a skipped required check would count as passing
+        self.assertNotIn("head.repo", gate)
+        check = review[review.index("Check that this run can be reviewed"):review.index("uses: actions/checkout")]
+        self.assertIn("github.actor == github.repository_owner", check)  # the federation rule accepts only the owner
+        self.assertIn("github.event.pull_request.head.repo.full_name != github.repository", check)
+        self.assertEqual(check.count("exit 1"), 2)  # fork or someone else: fail, not skip
+        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", review)
         for name in ("FEDERATION_RULE_ID", "ORGANIZATION_ID", "SERVICE_ACCOUNT_ID", "WORKSPACE_ID", "IDENTITY_TOKEN_FILE"):
             self.assertIn(f"ANTHROPIC_{name}:", review)
         self.assertNotIn("ANTHROPIC_API_KEY:", text)  # an API key, even empty, would win over federation
