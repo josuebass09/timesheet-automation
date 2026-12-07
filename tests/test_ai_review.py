@@ -70,10 +70,20 @@ class FakeClient:
         yield NS(get_final_message=lambda: reply)
 
 
+JOBS = {"jobs": [
+    {"name": "ubuntu-latest · Python 3.13", "status": "completed", "conclusion": "success", "steps": []},
+    {"name": "windows-latest · Python 3.9", "status": "completed", "conclusion": "failure", "steps": [
+        {"name": "MCP tests", "conclusion": "success"}, {"name": "Plugin tests", "conclusion": "failure"}]},
+    {"name": "Plugin manifest", "status": "completed", "conclusion": "success", "steps": []},
+    {"name": "Two-model review", "status": "in_progress", "conclusion": None, "steps": []},
+]}
+
+
 class FakeGitHub:
-    def __init__(self, reject_inline=False, post_status=None, app=APP):
+    def __init__(self, reject_inline=False, post_status=None, app=APP, refuse_events=(), reviews=(), jobs=JOBS):
         self.reject_inline, self.post_status, self.app = reject_inline, post_status, app
-        self.posted, self.calls = [], []
+        self.refuse_events, self.reviews, self.jobs = set(refuse_events), list(reviews), jobs
+        self.posted, self.calls, self.dismissed = [], [], []
 
     def request(self, method, path, body=None, accept=None):
         self.calls.append((method, path))
@@ -82,8 +92,22 @@ class FakeGitHub:
                 raise urllib.error.HTTPError(path, self.post_status, "Forbidden", {}, None)
             if self.reject_inline and body.get("comments"):
                 raise urllib.error.HTTPError(path, 422, "Unprocessable Entity", {}, None)
+            if body["event"] in self.refuse_events:  # "GitHub Actions is not permitted to approve pull requests"
+                raise urllib.error.HTTPError(path, 422, "Unprocessable Entity", {}, None)
             self.posted.append(body)
+            state = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}.get(body["event"], "COMMENTED")
+            review = {"id": 100 + len(self.posted), "state": state, "user": {"login": "github-actions[bot]"}}
+            self.reviews.append(review)
+            return review
+        if method == "PUT" and path.endswith("/dismissals"):
+            self.dismissed.append(int(path.split("/")[-2]))
             return {}
+        if "/pulls/7/reviews?" in path:
+            return self.reviews if "page=1" in path else []
+        if "/actions/runs/55/attempts/2/jobs" in path:
+            if isinstance(self.jobs, Exception):
+                raise self.jobs
+            return self.jobs
         if path.endswith("/pulls/7"):
             return {"title": "Price totals", "body": "Sum prices.", "head": {"sha": "abc1234def"}}
         if "/pulls/7/files" in path:
@@ -101,7 +125,15 @@ def ok(model=None):
     return message({"summary": "nothing", "findings": []}, model=model or REVIEWER)
 
 
-ENV = {"FAIL_ON": "critical"}
+def judged(decision="approve", works=True, covered=True, changes=()):
+    """The decision fields the peer adds to its review."""
+    return {"functionality_correct": works, "functionality_note": "total() handles an empty list",
+            "tests_cover_changes": covered, "tests_note": "tests/test_app.py::test_total",
+            "decision": decision, "required_changes": list(changes)}
+
+
+PASSED = {"TESTS_RESULT": "success", "VALIDATE_RESULT": "success"}
+ENV = dict(PASSED, FAIL_ON="critical")
 
 
 class PatchTest(unittest.TestCase):
@@ -205,7 +237,7 @@ class CombineTest(unittest.TestCase):
 
 
 class RunTest(unittest.TestCase):
-    def replies(self, peer_reply=None):
+    def replies(self, peer_reply=None, **decision):
         first = {"summary": "first summary", "findings": [
             finding(4, "critical", title="price may be missing", suggestion="    return sum(i.price or 0 for i in items)\n"),
             finding(12, "major", title="b changed"),
@@ -218,20 +250,22 @@ class RunTest(unittest.TestCase):
             {"id": "R1", "verdict": "confirmed", "reason": "", "finding": first["findings"][0]},
             {"id": "R2", "verdict": "rejected", "reason": "intended change", "finding": first["findings"][1]},
             {"id": "R3", "verdict": "corrected", "reason": "more serious", "finding": finding(8, "major", title="comment is stale")},
-        ]}
+        ], **judged(**decision)}
         return {REVIEWER: message(first, model=REVIEWER), PEER: peer_reply or message(peer, model=PEER)}
 
     def test_posts_verified_review(self):
         gh, client, log = FakeGitHub(), FakeClient(self.replies()), []
         code = ai.run("o/r", 7, False, ENV, gh=gh, client=client, out=log.append)
         self.assertEqual(code, 1)  # a verified critical finding fails the check
-        self.assertIn("1 verified finding(s) at critical", log[-1])
+        self.assertIn("1 verified finding(s) at critical", "\n".join(log))
+        self.assertIn("<test_results>\nOverall: test jobs success, validate jobs success\n</test_results>",
+                      client.calls[1]["messages"][0]["content"])
         self.assertEqual([c["model"] for c in client.calls], [REVIEWER, PEER])
         self.assertIn('<first_review model="claude-sonnet-5-5">', client.calls[1]["messages"][0]["content"])
         self.assertIn('"id": "R4"', client.calls[1]["messages"][0]["content"])
 
-        review, = gh.posted
-        self.assertEqual((review["event"], review["commit_id"]), ("COMMENT", "abc1234def"))
+        review, = gh.posted  # the peer approved, but a verified critical finding withholds the approval
+        self.assertEqual((review["event"], review["commit_id"]), ("REQUEST_CHANGES", "abc1234def"))
         first, second = review["comments"]
         self.assertEqual((first["path"], first["line"], first["side"]), ("app.py", 4, "RIGHT"))
         self.assertNotIn("start_line", first)
@@ -242,7 +276,9 @@ class RunTest(unittest.TestCase):
         self.assertIn("Missed by `claude-sonnet-5-5`, found by `claude-opus-5-5`", second["body"])
 
         body = review["body"]
-        self.assertIn("Peer summary.", body)
+        self.assertIn("### Decision: ❌ Changes requested\n\nPeer summary.", body)
+        self.assertIn("approval was withheld: 1 verified finding(s) at FAIL_ON severity or above.", body)
+        self.assertEqual(body.count("Peer summary."), 1)
         self.assertIn("| Rejected by the peer | 1 |", body)
         self.assertIn("### Findings outside the changed lines", body)
         self.assertIn("comment is stale (`app.py:8`, corrected)", body)
@@ -254,11 +290,12 @@ class RunTest(unittest.TestCase):
     def test_peer_skipping_a_severe_finding_fails_the_check(self):
         first = {"summary": "s", "findings": [finding(4, "critical", title="severe"), finding(2, title="small")]}
         peer = {"summary": "p", "missed": [], "verdicts": [
-            {"id": "R2", "verdict": "rejected", "reason": "no", "finding": first["findings"][1]}]}
+            {"id": "R2", "verdict": "rejected", "reason": "no", "finding": first["findings"][1]}], **judged()}
         client = FakeClient({REVIEWER: message(first), PEER: message(peer)})
         gh, log = FakeGitHub(), []
         self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=client, out=log.append), 1)
-        self.assertIn("The peer gave no verdict for 1 finding(s) at critical", log[-1])
+        self.assertIn("The peer gave no verdict for 1 finding(s) at critical", "\n".join(log))
+        self.assertEqual(gh.posted[0]["event"], "REQUEST_CHANGES")
         self.assertEqual(gh.posted[0]["comments"], [])
 
     def test_job_summary(self):
@@ -292,15 +329,19 @@ class RunTest(unittest.TestCase):
         self.assertEqual(ai.run("o/r", 7, False, {"FAIL_ON": " Major "}, gh=FakeGitHub(),
                                 client=FakeClient(self.replies()), out=lambda _: None), 1)  # case and spaces are fine
 
-    def test_fail_on_none_passes(self):
+    def test_fail_on_none_leaves_the_decision_to_the_peer(self):
         gh = FakeGitHub()
-        self.assertEqual(ai.run("o/r", 7, False, {"FAIL_ON": "none"}, gh=gh, client=FakeClient(self.replies()), out=lambda _: None), 0)
+        env = dict(PASSED, FAIL_ON="none")
+        self.assertEqual(ai.run("o/r", 7, False, env, gh=gh, client=FakeClient(self.replies()), out=lambda _: None), 0)
+        self.assertEqual(gh.posted[0]["event"], "APPROVE")
 
     def test_peer_failure_posts_unverified_findings_only(self):
         gh, log = FakeGitHub(), []
         client = FakeClient(self.replies(peer_reply=RuntimeError("overloaded")))
         self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=client, out=log.append), 1)
         review, = gh.posted
+        self.assertEqual(review["event"], "COMMENT")  # no decision without the peer
+        self.assertNotIn("### Decision", review["body"])
         self.assertEqual(review["comments"], [])
         self.assertIn("The peer review failed", review["body"])
         self.assertIn("<details open><summary>Not verified by the peer (4)", review["body"])
@@ -337,7 +378,93 @@ class RunTest(unittest.TestCase):
         gh, log = FakeGitHub(), []
         ai.run("o/r", 7, True, {"FAIL_ON": "none"}, gh=gh, client=FakeClient(self.replies()), out=log.append)
         self.assertEqual(gh.posted, [])
-        self.assertEqual(json.loads(log[-1])["event"], "COMMENT")
+        printed = next(line for line in log if line.startswith("{"))
+        self.assertEqual(json.loads(printed)["event"], "REQUEST_CHANGES")  # no test results outside the workflow
+        self.assertFalse(any(method != "GET" or "/reviews" in path for method, path in gh.calls))
+
+
+class DecisionTest(unittest.TestCase):
+    replies = RunTest.replies
+
+    def run_review(self, env=None, gh=None, **decision):
+        gh, log = gh or FakeGitHub(), []
+        client = FakeClient(self.replies(**decision))
+        code = ai.run("o/r", 7, False, dict(PASSED, FAIL_ON="none", **(env or {})), gh=gh, client=client,
+                      out=log.append)
+        return code, gh, client, log
+
+    def test_approves_when_the_tests_pass_and_the_peer_approves(self):
+        code, gh, _, _ = self.run_review()
+        self.assertEqual(code, 0)
+        review, = gh.posted
+        self.assertEqual(review["event"], "APPROVE")
+        body = review["body"]
+        self.assertIn("Peer review and decision: `claude-opus-5-5`", body)
+        self.assertIn("### Decision: ✅ Approved", body)
+        self.assertIn("| Regression tests (this run) | ✅ passed |", body)
+        self.assertIn("| Functionality | ✅ total() handles an empty list |", body)
+        self.assertIn("| Tests cover the change | ✅ tests/test_app.py::test_total |", body)
+        self.assertNotIn("withheld", body)
+
+    def test_failing_tests_withhold_the_approval(self):
+        env = {"TESTS_RESULT": "failure", "GITHUB_RUN_ID": "55", "GITHUB_RUN_ATTEMPT": "2"}
+        code, gh, client, log = self.run_review(env)
+        self.assertEqual(code, 1)
+        prompt = client.calls[1]["messages"][0]["content"]
+        self.assertIn("Overall: test jobs failure, validate jobs success", prompt)
+        self.assertIn("- windows-latest · Python 3.9: failure (failed step: Plugin tests)", prompt)
+        self.assertNotIn("Two-model review", prompt)  # the review job itself is still running
+        review, = gh.posted
+        self.assertEqual(review["event"], "REQUEST_CHANGES")
+        self.assertIn("| Regression tests (this run) | ❌ failed: windows-latest · Python 3.9 (Plugin tests) |",
+                      review["body"])
+        self.assertIn("approval was withheld: the regression tests failed.", review["body"])
+        self.assertIn("::error::claude-opus-5-5 requested changes (approval withheld: the regression tests failed).",
+                      log[-1])
+
+    def test_job_list_failure_falls_back_to_the_overall_result(self):
+        gh = FakeGitHub(jobs=urllib.error.URLError("timeout"))
+        code, gh, _, log = self.run_review({"GITHUB_RUN_ID": "55", "GITHUB_RUN_ATTEMPT": "2"}, gh=gh)
+        self.assertEqual((code, gh.posted[0]["event"]), (0, "APPROVE"))
+        self.assertTrue(any("Could not list the test jobs" in line for line in log))
+
+    def test_peer_requests_changes(self):
+        code, gh, _, log = self.run_review(decision="request_changes", works=False,
+                                           changes=["Return 0 for a missing price in app.py:4."])
+        self.assertEqual(code, 1)
+        review, = gh.posted
+        self.assertEqual(review["event"], "REQUEST_CHANGES")
+        self.assertIn("| Functionality | ❌ total() handles an empty list |", review["body"])
+        self.assertIn("**Required changes:**\n\n1. Return 0 for a missing price in app.py:4.", review["body"])
+        self.assertNotIn("withheld", review["body"])
+        self.assertEqual(log[-1], "::error::claude-opus-5-5 requested changes.")
+
+    def test_peer_checks_withhold_its_own_approval(self):
+        code, gh, _, _ = self.run_review(works=False, covered=False)
+        self.assertEqual((code, gh.posted[0]["event"]), (1, "REQUEST_CHANGES"))
+        self.assertIn("withheld: the peer found the functionality incorrect; the peer found the change not covered "
+                      "by tests.", gh.posted[0]["body"])
+
+    def test_missing_test_results_withhold_the_approval(self):
+        code, gh, _, _ = self.run_review({"TESTS_RESULT": "", "VALIDATE_RESULT": ""})
+        self.assertEqual((code, gh.posted[0]["event"]), (1, "REQUEST_CHANGES"))
+        self.assertIn("| Regression tests (this run) | ⚠️ results not available |", gh.posted[0]["body"])
+
+    def test_falls_back_to_a_comment_when_actions_may_not_approve(self):
+        code, gh, _, log = self.run_review(gh=FakeGitHub(refuse_events={"APPROVE"}))
+        self.assertEqual(code, 0)  # the check still follows the decision
+        review, = gh.posted
+        self.assertEqual(review["event"], "COMMENT")
+        self.assertEqual(len(review["comments"]), 2)
+        self.assertIn("GitHub did not accept the approval from this workflow", review["body"])
+        self.assertTrue(any("Allow GitHub Actions to create and approve pull requests" in line for line in log))
+
+    def test_earlier_change_requests_from_the_workflow_are_dismissed(self):
+        earlier = [{"id": 5, "state": "CHANGES_REQUESTED", "user": {"login": "github-actions[bot]"}},
+                   {"id": 6, "state": "CHANGES_REQUESTED", "user": {"login": "josuebass09"}},
+                   {"id": 7, "state": "APPROVED", "user": {"login": "github-actions[bot]"}}]
+        _, gh, _, _ = self.run_review(gh=FakeGitHub(reviews=earlier), decision="request_changes")
+        self.assertEqual(gh.dismissed, [5])  # not a person's review, and not the one just posted (101)
 
 
 class IdentityTokenTest(unittest.TestCase):
@@ -382,25 +509,34 @@ class IdentityTokenTest(unittest.TestCase):
                 ai.refresh_identity_token(self.env)
 
     def test_each_stage_gets_its_own_token(self):
-        client = FakeClient({REVIEWER: ok(), PEER: message({"summary": "s", "verdicts": [], "missed": []})})
+        client = FakeClient({REVIEWER: ok(), PEER: message({"summary": "s", "verdicts": [], "missed": [], **judged()})})
         with mock.patch.object(ai.urllib.request, "urlopen", self.fake_urlopen):
-            code = ai.run("o/r", 7, True, dict(self.env, FAIL_ON="none"), gh=FakeGitHub(), client=client,
+            code = ai.run("o/r", 7, True, dict(self.env, FAIL_ON="none", **PASSED), gh=FakeGitHub(), client=client,
                           out=lambda _: None)
         self.assertEqual((code, len(self.issued), len(client.calls)), (0, 2, 2))
 
 
 class WorkflowTest(unittest.TestCase):
-    def test_workflow_runs_the_script_with_two_models(self):
-        text = (ROOT / ".github" / "workflows" / "ai-review.yml").read_text(encoding="utf-8")
-        self.assertIn("python .github/scripts/ai_review.py", text)
-        self.assertIn("pull-requests: write", text)
-        self.assertIn("id-token: write", text)
-        self.assertIn("github.actor == github.repository_owner", text)  # the federation rule accepts only the owner
+    def test_review_runs_after_the_regression_tests(self):
+        workflows = ROOT / ".github" / "workflows"
+        self.assertFalse((workflows / "ai-review.yml").exists())  # the review lives in the tests workflow
+        text = (workflows / "tests.yml").read_text(encoding="utf-8")
+        review = text[text.index("\n  review:"):]
+        self.assertIn("python .github/scripts/ai_review.py", review)
+        self.assertIn("name: Two-model review", review)  # main's branch protection requires this check name
+        self.assertIn("needs: [test, validate]", review)
+        self.assertIn("!cancelled()", review)  # still runs, and reports, when tests fail
+        self.assertIn("TESTS_RESULT: ${{ needs.test.result }}", review)
+        self.assertIn("VALIDATE_RESULT: ${{ needs.validate.result }}", review)
+        for permission in ("pull-requests: write", "id-token: write", "actions: read"):
+            self.assertIn(permission, review)
+        self.assertIn("ready_for_review", text)  # a draft that becomes ready gets reviewed
+        self.assertIn("github.actor == github.repository_owner", review)  # the federation rule accepts only the owner
         for name in ("FEDERATION_RULE_ID", "ORGANIZATION_ID", "SERVICE_ACCOUNT_ID", "WORKSPACE_ID", "IDENTITY_TOKEN_FILE"):
-            self.assertIn(f"ANTHROPIC_{name}:", text)
+            self.assertIn(f"ANTHROPIC_{name}:", review)
         self.assertNotIn("ANTHROPIC_API_KEY:", text)  # an API key, even empty, would win over federation
         self.assertNotIn("pull_request_target", text)  # would hand secrets to code from forks
-        models = [line.split(":", 1)[1].split("#")[0].strip() for line in text.splitlines()
+        models = [line.split(":", 1)[1].split("#")[0].strip() for line in review.splitlines()
                   if line.strip().startswith(("REVIEWER_MODEL:", "PEER_MODEL:"))]
         self.assertEqual(len(models), 2)
         self.assertNotEqual(models[0], models[1])
