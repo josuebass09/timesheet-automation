@@ -48,7 +48,7 @@ In Claude Code, the `/mcp__timesheet__daily_note` prompt runs the whole flow: it
 | `timesheet_status` | Checks the install: FreshBooks sign-in, missing ids, standup name, pending drafts and next steps |
 | `timesheet_draft_window` | Writes a day's note like the daily run does and opens it in the confirmation window |
 | `timesheet_digest` | Summary of a day's Claude Code sessions, with the instructions to write the note |
-| `timesheet_submit` | Opens the confirmation window with the editable note; posts the standup and General only on Publish |
+| `timesheet_submit` | Opens the confirmation window with the editable note, the standup's note and both lengths in hours; posts the standup and General only on Publish |
 | `timesheet_hours` | Hours per day between two dates (ok / partial / missing / off) |
 | `timesheet_entries` | FreshBooks entries for a day |
 | `timesheet_pending` | Drafts waiting for confirmation |
@@ -67,7 +67,7 @@ Prompt: `daily_note` (optional `date` argument).
 | `notes.py` | Combines the rules, the style examples and the user's recent corrections (`adjustments.jsonl`); builds the prompt for the scheduled flow |
 | `login.py` | Browser sign-in: PKCE, a local server on `127.0.0.1` and the code exchange through the relay |
 | `freshbooks.py` | FreshBooks API client and CLI (`login`, `auth`, `discover`, `list`, `hours`, `post`, `undo`) |
-| `confirm.py` | Confirmation window and notifications: AppleScript (macOS), `zenity` (Linux), Windows Forms (Windows) or the terminal |
+| `confirm.py` | Confirmation window and notifications: AppleScript (macOS), GTK or else `zenity` (Linux), Windows Forms (Windows) or the terminal |
 | `scheduler.py` | Daily run: launchd, systemd user timer or Task Scheduler |
 | `launcher.py` | Fixed launcher `run.py` + `app-root.txt`, so the daily task follows plugin updates |
 | `timesheet.py` | Daily flow and CLI: generate → draft → confirm → post |

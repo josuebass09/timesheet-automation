@@ -50,6 +50,7 @@ KEYCHAIN_SERVICE = "timesheet-freshbooks"
 KEYCHAIN_ACCOUNT = "oauth"
 CONFIG_DIR = ts_config.CONFIG_DIR
 STATE_FILE = CONFIG_DIR / "state.json"
+MEETING_NOTES = "meeting_notes"  # state.json key: {day: Meetings note chosen in the window}
 LOCK_FILE = CONFIG_DIR / "token.lock"
 TOKEN_FILE = CONFIG_DIR / "tokens.json"
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -330,17 +331,26 @@ def local_date(started_at: str) -> date | None:
         return None
 
 
-def build_entries(cfg: dict, day: date, note: str) -> list:
+def day_times(cfg: dict, times: dict | None = None) -> dict:
+    """The Meetings note and both lengths: what the user chose in the window, else config.env's."""
+    out = {"meeting_note": cfg["STANDUP_NOTE"], "meeting_minutes": int(cfg["STANDUP_MINUTES"]),
+           "general_minutes": int(cfg["GENERAL_MINUTES"])}
+    out.update({k: v for k, v in (times or {}).items() if k in out and v not in (None, "")})
+    return out
+
+
+def build_entries(cfg: dict, day: date, note: str, times: dict | None = None) -> list:
     hh, mm = (int(x) for x in cfg["DAY_START"].split(":"))
     start = datetime.combine(day, datetime.min.time()).replace(hour=hh, minute=mm).astimezone()
-    standup_s = int(cfg["STANDUP_MINUTES"]) * 60
-    general_s = int(cfg["GENERAL_MINUTES"]) * 60
+    chosen = day_times(cfg, times)
+    standup_s = int(chosen["meeting_minutes"]) * 60
+    general_s = int(chosen["general_minutes"]) * 60
     common = {"is_logged": True}
     for key, field in (("FB_IDENTITY_ID", "identity_id"), ("FB_PROJECT_ID", "project_id"),
                        ("FB_BILL_CLIENT_ID", "client_id")):
         if cfg.get(key):
             common[field] = int(cfg[key])
-    standup = dict(common, kind="standup", duration=standup_s, note=cfg["STANDUP_NOTE"],
+    standup = dict(common, kind="standup", duration=standup_s, note=chosen["meeting_note"],
                    started_at=utc_iso(start))
     general = dict(common, kind="general", duration=general_s, note=note.strip(),
                    started_at=utc_iso(start + timedelta(seconds=standup_s)))
@@ -351,10 +361,30 @@ def build_entries(cfg: dict, day: date, note: str) -> list:
     return [standup, general]
 
 
-def pending_entries(planned: list, existing: list, standup_note: str) -> list:
-    """Drop planned entries that already exist that day (idempotency)."""
-    has_standup = any((e.get("note") or "").strip() == standup_note for e in existing)
-    has_other = any((e.get("note") or "").strip() != standup_note for e in existing)
+def _mark(note) -> str:
+    """A note as compared to find the Meetings entry: line breaks and runs of spaces don't count."""
+    return " ".join(str(note or "").split())
+
+
+def _note_set(standup_notes) -> set:
+    return {_mark(n) for n in ([standup_notes] if isinstance(standup_notes, str) else standup_notes)}
+
+
+def meeting_notes(cfg: dict, day: date) -> set:
+    """Notes that mark the day's Meetings entry: config.env's, and the one chosen in the window
+    when that day was posted with another (post_day keeps it in the state file)."""
+    chosen = load_state().get(MEETING_NOTES, {}).get(day.isoformat())
+    return {cfg["STANDUP_NOTE"]} | ({chosen} if chosen else set())
+
+
+def pending_entries(planned: list, existing: list, standup_notes) -> list:
+    """Drop planned entries that already exist that day (idempotency).
+
+    standup_notes: the note, or the set of notes, that marks a Meetings entry.
+    """
+    notes = _note_set(standup_notes)
+    has_standup = any(_mark(e.get("note")) in notes for e in existing)
+    has_other = any(_mark(e.get("note")) not in notes for e in existing)
     out = []
     for entry in planned:
         if entry["kind"] == "standup" and has_standup:
@@ -365,9 +395,10 @@ def pending_entries(planned: list, existing: list, standup_note: str) -> list:
     return out
 
 
-def day_complete(existing: list, standup_note: str) -> bool:
-    notes = [(e.get("note") or "").strip() for e in existing]
-    return standup_note in notes and any(n != standup_note for n in notes)
+def day_complete(existing: list, standup_notes) -> bool:
+    marks = _note_set(standup_notes)
+    notes = [_mark(e.get("note")) for e in existing]
+    return any(n in marks for n in notes) and any(n not in marks for n in notes)
 
 
 def load_state() -> dict:
@@ -379,16 +410,24 @@ def save_state(state: dict) -> None:
     ts_config.write_text(STATE_FILE, json.dumps(state, indent=1))
 
 
-def post_day(cfg: dict, client: Client, day: date, note: str) -> dict:
-    """Create the missing entries for `day`. Callers are responsible for user confirmation."""
+def post_day(cfg: dict, client: Client, day: date, note: str, times: dict | None = None) -> dict:
+    """Create the missing entries for `day`. Callers are responsible for user confirmation.
+
+    times: the Meetings note and lengths chosen in the window (see day_times); None uses config.env's.
+    """
     if not note.strip():
         raise FreshBooksError("empty note")
     require(cfg, "FB_BUSINESS_ID", "FB_SERVICE_MEETING_ID", "FB_SERVICE_GENERAL_ID")
-    planned = build_entries(cfg, day, note)
+    planned = build_entries(cfg, day, note, times)
+    meeting_note = planned[0]["note"]
     existing = client.entries(cfg["FB_BUSINESS_ID"], cfg.get("FB_IDENTITY_ID", ""), day)
-    todo = pending_entries(planned, existing, cfg["STANDUP_NOTE"])
+    todo = pending_entries(planned, existing, meeting_notes(cfg, day) | {meeting_note})
     created = []
     state = load_state()
+    if _mark(meeting_note) != _mark(cfg["STANDUP_NOTE"]) and any(e["kind"] == "standup" for e in todo):
+        # Saved before posting, so later runs recognize this Meetings entry and don't add another.
+        state.setdefault(MEETING_NOTES, {})[day.isoformat()] = meeting_note
+        save_state(state)
     for entry in todo:
         payload = {k: v for k, v in entry.items() if k != "kind"}
         res = client.create_entry(cfg["FB_BUSINESS_ID"], payload)
@@ -406,6 +445,10 @@ def undo_day(cfg: dict, client: Client, day: date) -> list:
     for entry_id in ids:
         client.delete_entry(cfg["FB_BUSINESS_ID"], entry_id)
     state.pop(day.isoformat(), None)
+    chosen = state.get(MEETING_NOTES, {})
+    chosen.pop(day.isoformat(), None)
+    if not chosen:
+        state.pop(MEETING_NOTES, None)
     save_state(state)
     return ids
 

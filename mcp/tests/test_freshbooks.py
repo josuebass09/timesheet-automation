@@ -6,7 +6,7 @@ import time
 import unittest
 import urllib.error
 from argparse import Namespace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -112,6 +112,25 @@ class BuildEntriesTest(unittest.TestCase):
         both = [{"note": STANDUP}, {"note": "manual entry"}]
         self.assertEqual(fb.pending_entries(planned, both, STANDUP), [])
 
+    def test_times_chosen_in_the_window(self):
+        times = {"meeting_note": "Sprint planning", "meeting_minutes": 90, "general_minutes": 360}
+        standup, general = fb.build_entries(CFG, date(2026, 12, 1), "note", times)
+        self.assertEqual((standup["note"], standup["duration"], general["duration"]), ("Sprint planning", 5400, 21600))
+        self.assertEqual((standup["service_id"], general["service_id"]), (10, 20))
+        start = datetime.fromisoformat(standup["started_at"].replace("Z", "+00:00"))
+        self.assertEqual(datetime.fromisoformat(general["started_at"].replace("Z", "+00:00")) - start,
+                         timedelta(minutes=90))  # General starts when the longer Meetings entry ends
+        self.assertEqual(fb.day_times(CFG, None), fb.day_times(CFG, {"meeting_note": ""}))
+
+    def test_a_set_of_meeting_notes_marks_the_meetings_entry(self):
+        planned = fb.build_entries(CFG, date(2026, 12, 1), "note")
+        marks = {STANDUP, "Sprint planning"}
+        self.assertEqual([e["kind"] for e in fb.pending_entries(planned, [{"note": "Sprint planning"}], marks)],
+                         ["general"])
+        self.assertTrue(fb.day_complete([{"note": "Sprint planning"}, {"note": "work"}], marks))
+        self.assertFalse(fb.day_complete([{"note": "Sprint planning"}, {"note": "work"}], STANDUP))
+        self.assertFalse(fb.day_complete([{"note": "Sprint planning"}], marks))
+
 
 class ClientTest(BaseTest):
     def test_refresh_rotates_and_persists_token(self):
@@ -164,6 +183,41 @@ class CommandsTest(BaseTest):
         deletes = [r[1] for r in api.requests if r[0] == "DELETE"]
         self.assertEqual(len(deletes), 2)
         self.assertEqual(fb.load_state(), {})
+
+    def test_post_with_another_meetings_note_is_recognized_later_and_undone(self):
+        day = date(2026, 12, 1)
+        times = {"meeting_note": "Sprint planning", "meeting_minutes": 60, "general_minutes": 420}
+        api = FakeAPI()
+        client = fb.Client(CFG, MemoryStore(tokens()), opener=api)
+        out = fb.post_day(CFG, client, day, "Reviewed #12.", times)
+        self.assertEqual([(c["kind"], c["duration"]) for c in out["created"]], [("standup", 3600), ("general", 25200)])
+        self.assertEqual(fb.meeting_notes(CFG, day), {STANDUP, "Sprint planning"})
+        # FreshBooks now lists both: the day is complete, and posting again creates nothing.
+        api.existing = [{"note": "Sprint planning"}, {"note": "Reviewed #12."}]
+        self.assertTrue(fb.day_complete(api.existing, fb.meeting_notes(CFG, day)))
+        self.assertEqual(fb.post_day(CFG, client, day, "Reviewed #12.")["created"], [])
+        # Only the General entry was deleted by hand: posting adds General, not a second Meetings entry.
+        api.existing = [{"note": "Sprint planning"}]
+        self.assertEqual([c["kind"] for c in fb.post_day(CFG, client, day, "Again")["created"]], ["general"])
+        fb.undo_day(CFG, client, day)
+        self.assertEqual(fb.load_state(), {})
+        self.assertEqual(fb.meeting_notes(CFG, day), {STANDUP})
+
+    def test_a_meetings_note_with_lines_is_recognized_however_freshbooks_breaks_them(self):
+        day = date(2026, 12, 1)
+        client = fb.Client(CFG, MemoryStore(tokens()), opener=FakeAPI())
+        fb.post_day(CFG, client, day, "Work.", {"meeting_note": "Daily Standup\nRetro", "meeting_minutes": 60,
+                                                "general_minutes": 420})
+        existing = [{"note": "Daily Standup\r\nRetro "}, {"note": "Work."}]
+        self.assertTrue(fb.day_complete(existing, fb.meeting_notes(CFG, day)))
+        planned = fb.build_entries(CFG, day, "Work.")
+        self.assertEqual(fb.pending_entries(planned, existing[:1], fb.meeting_notes(CFG, day))[0]["kind"], "general")
+
+    def test_post_with_the_configured_note_keeps_no_extra_state(self):
+        client = fb.Client(CFG, MemoryStore(tokens()), opener=FakeAPI())
+        fb.post_day(CFG, client, date(2026, 12, 1), "Reviewed #12.",
+                    {"meeting_note": STANDUP, "meeting_minutes": 60, "general_minutes": 420})
+        self.assertNotIn(fb.MEETING_NOTES, fb.load_state())
 
     def test_post_skips_when_already_logged(self):
         api = FakeAPI(existing=[{"note": STANDUP}, {"note": "General work"}])

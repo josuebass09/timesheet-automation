@@ -24,6 +24,7 @@ if sys.version_info < (3, 9):
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "mcp"))
 
+import confirm  # noqa: E402
 import launcher  # noqa: E402
 import scheduler  # noqa: E402
 import ts_config  # noqa: E402
@@ -59,9 +60,10 @@ def linux_warnings() -> list:
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         warnings.append("no graphical session in this shell (DISPLAY/WAYLAND_DISPLAY unset). Run setup from "
                         "a terminal on your desktop so the daily run can open the dialog.")
-    if not shutil.which("zenity"):
-        warnings.append("zenity not found: the daily run cannot open the dialog and leaves drafts pending "
-                        "for /freshbooks-timesheet:confirm. Install it, e.g. sudo apt install zenity")
+    if not (confirm._gtk_python() or shutil.which("zenity")):
+        warnings.append("no dialog found: neither GTK for Python nor zenity can open the confirmation window, so "
+                        "the daily run leaves drafts pending for /freshbooks-timesheet:confirm. Install one, e.g. "
+                        "sudo apt install python3-gi gir1.2-gtk-3.0")
     if not shutil.which("notify-send"):
         warnings.append("notify-send not found: no desktop notifications. Install it, e.g. "
                         "sudo apt install libnotify-bin")

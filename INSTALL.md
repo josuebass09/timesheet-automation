@@ -26,7 +26,7 @@ You need:
 | Claude Code | Signed in, on the computer where you work: the terminal, an IDE extension or the Code tab of the desktop app. Version 2.1.275 or later is recommended (`claude update`). It does not work in the claude.ai chat or in Cowork. |
 | Python | 3.9 or later. The plugin installs no extra packages. |
 | FreshBooks | An account with access to the project where you log your hours. You don't need to create anything in FreshBooks. |
-| Desktop | The confirmation window needs a desktop session. On Linux, you also need `zenity` and systemd. |
+| Desktop | The confirmation window needs a desktop session. On Linux, you also need GTK for Python or `zenity`, and systemd. |
 
 Have this FreshBooks information ready; the setup asks you to pick it from a list:
 - The **business** and the **project** where you log hours.
@@ -53,12 +53,12 @@ If `python3` doesn't exist, install it with `xcode-select --install` (it brings 
 
 ### Linux
 
-Install Python, `zenity` (the confirmation window) and `notify-send` (the notifications):
+Install Python, GTK for Python (the confirmation window), `zenity` (the window when GTK for Python is missing) and `notify-send` (the notifications):
 
 ```bash
-sudo apt install python3 zenity libnotify-bin   # Debian, Ubuntu, Linux Mint
-sudo dnf install python3 zenity libnotify       # Fedora
-sudo pacman -S python zenity libnotify          # Arch
+sudo apt install python3 python3-gi gir1.2-gtk-3.0 zenity libnotify-bin   # Debian, Ubuntu, Linux Mint
+sudo dnf install python3 python3-gobject gtk3 zenity libnotify            # Fedora
+sudo pacman -S python python-gobject gtk3 zenity libnotify                # Arch
 ```
 
 Check `python3 --version` and `claude --version`. Ubuntu 20.04 comes with Python 3.8, which is too old.
@@ -137,7 +137,7 @@ In Claude Code:
 ```
 
 Claude writes today's note and opens it in a system window. To test without posting, press **Later**. The buttons are:
-- **Publish**: creates the two entries in FreshBooks, the standup (30 min) and the day's work (7.5 h).
+- **Publish**: creates the two entries in FreshBooks, the standup (30 min) and the day's work (7.5 h). You can change the standup's note and both lengths in the window, in hours such as 1 or 1.5.
 - **Later**: saves the draft, with your changes, without posting. Pick it up again with `/freshbooks-timesheet:confirm`.
 - **Skip**: that day is not logged.
 
@@ -193,7 +193,7 @@ Your config, your drafts and your FreshBooks sign-in are not touched: they live 
 
 **The window doesn't open.**
 - macOS: in System Settings → Privacy & Security → Automation, make sure the permission for *System Events* is turned on.
-- Linux: `zenity` is missing, or you ran the setup over SSH. Run `/freshbooks-timesheet:setup` again from a terminal on your desktop. Meanwhile, confirm drafts with `/freshbooks-timesheet:confirm`.
+- Linux: GTK for Python and `zenity` are both missing, or you ran the setup over SSH. Run `/freshbooks-timesheet:setup` again from a terminal on your desktop. Meanwhile, confirm drafts with `/freshbooks-timesheet:confirm`.
 - Windows: if the screen is locked, the window waits until you unlock it.
 
 **"No work found" for a day.** There were no Claude Code sessions that day on this computer. The plugin only sees work done in Claude Code on the same machine.
