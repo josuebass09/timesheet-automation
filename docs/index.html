@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Timesheet for FreshBooks</title>
+  <meta name="description" content="A Claude Code plugin that logs your hours in FreshBooks every workday, from your Claude Code sessions. Nothing is posted until you confirm.">
+  <link rel="icon" href="icon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #7a8399;
+      --color-accent:  #0d9488;   /* teal from the plugin icon */
+      --color-link:    #2e5aa8;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      line-height: 1.55;
+      padding: 3rem 1rem;
+    }
+    .frame { max-width: 1080px; margin: 0 auto; }
+    a { color: var(--color-link); }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+    }
+    .hero { display: flex; gap: 1.25rem; align-items: center; margin-bottom: 1rem; }
+    .hero img { width: 72px; height: 72px; flex: none; }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 3vw + 1rem, 3rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-top: 0.25rem;
+    }
+    .lede { color: var(--color-muted); font-size: 1.1rem; max-width: 62ch; margin-bottom: 1.5rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2.5rem; }
+    .button {
+      display: inline-block;
+      padding: 0.6rem 1rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      border: 1px solid rgba(45,49,66,0.16);
+      background: #ffffff;
+      color: var(--color-ink);
+    }
+    .button.primary { background: var(--color-accent); border-color: var(--color-accent); color: #ffffff; }
+    .button:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+    .flow { width: 100%; height: auto; display: block; margin-bottom: 2.5rem; }
+    h2 { font-family: var(--font-serif); font-weight: 400; font-size: 1.75rem; letter-spacing: -0.01em; margin-bottom: 0.75rem; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 2.5rem; }
+    .card {
+      background: #ffffff;
+      border: 1px solid rgba(45,49,66,0.12);
+      border-radius: 6px;
+      padding: 1.25rem;
+      font-size: 0.92rem;
+    }
+    .card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.4rem; }
+    .card h3 span { color: var(--color-accent); }
+    .card p { color: var(--color-muted); }
+    pre {
+      background: #161a21;
+      color: #c8d0dc;
+      border-radius: 6px;
+      padding: 1rem 1.25rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.7;
+      margin-bottom: 0.75rem;
+    }
+    .install p { color: var(--color-muted); max-width: 70ch; margin-bottom: 2.5rem; }
+    code { font-family: var(--font-mono); font-size: 0.85em; }
+    footer {
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(45,49,66,0.12);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--color-soft);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.5rem;
+    }
+    footer a { color: var(--color-soft); }
+    @media (max-width: 760px) {
+      body { padding: 2rem 1rem; }
+      .cards { grid-template-columns: 1fr; }
+      .hero img { width: 56px; height: 56px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="frame">
+    <div class="hero">
+      <img src="icon.png" alt="">
+      <div>
+        <p class="eyebrow">Claude Code plugin · macOS, Linux and Windows</p>
+        <h1>Timesheet for FreshBooks</h1>
+      </div>
+    </div>
+    <p class="lede">Logs your hours in FreshBooks every workday, from what you did in Claude Code. Claude writes the note, you review it, and nothing is posted until you press Publish.</p>
+
+    <div class="actions">
+      <a class="button primary" href="https://github.com/josuebass09/timesheet-automation/blob/main/INSTALL.md">Install guide</a>
+      <a class="button" href="architecture.html">How it works</a>
+      <a class="button" href="https://github.com/josuebass09/timesheet-automation">View on GitHub</a>
+    </div>
+
+    <img class="flow" src="flow-light.png" width="2568" height="720" alt="How your hours get logged: at 17:30 the plugin reads your Claude Code sessions, Claude writes the note, you review it in a window, and only when you press Publish are the standup and the day's work saved in FreshBooks.">
+
+    <div class="cards">
+      <section class="card">
+        <h3><span>1.</span> Written for you</h3>
+        <p>Monday to Friday at 17:30, it reads the day's Claude Code sessions and Claude writes the note in sections, in the style of your own examples.</p>
+      </section>
+      <section class="card">
+        <h3><span>2.</span> You stay in control</h3>
+        <p>A window shows the note and the hours of each entry. Edit anything, then press Publish, leave it for later or skip the day.</p>
+      </section>
+      <section class="card">
+        <h3><span>3.</span> Your data stays yours</h3>
+        <p>Tokens stay in your Keychain, DPAPI or a private file. No analytics. FreshBooks only gets the entries you confirm. <a href="https://github.com/josuebass09/timesheet-automation/blob/main/SECURITY.md">Details</a></p>
+      </section>
+    </div>
+
+    <section class="install">
+      <h2>Install in Claude Code</h2>
+      <pre><code>/plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
+/freshbooks-timesheet:setup
+/freshbooks-timesheet:draft</code></pre>
+      <p>You need Claude Code, Python 3.9 or later and a FreshBooks account. The setup opens FreshBooks in your browser so you can sign in, and lets you pick your business, project and services. The <a href="https://github.com/josuebass09/timesheet-automation/blob/main/INSTALL.md">step-by-step guide</a> covers each system.</p>
+    </section>
+
+    <footer>
+      <span>Not an official FreshBooks product, and not affiliated with FreshBooks.</span>
+      <a href="https://github.com/josuebass09/timesheet-automation/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/josuebass09/timesheet-automation/blob/main/LICENSE">MIT license</a>
+      <span>Icon: <a href="https://tabler.io/icons">Tabler Icons</a> (MIT)</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -3,10 +3,18 @@
 <img src=".claude-plugin/icon.png" alt="" width="96">
 
 [![tests](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml/badge.svg)](https://github.com/josuebass09/timesheet-automation/actions/workflows/tests.yml)
+[![release](https://img.shields.io/github/v/release/josuebass09/timesheet-automation?sort=semver)](https://github.com/josuebass09/timesheet-automation/releases)
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white)](#install)
+[![platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555)](#what-to-know-on-your-system)
+[![python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)](INSTALL.md#1-before-you-start)
+[![PRs reviewed by two Claude models](https://img.shields.io/badge/PRs-reviewed%20by%202%20Claude%20models-D97757)](docs/ai-review.md)
+[![license](https://img.shields.io/github/license/josuebass09/timesheet-automation)](LICENSE)
 
 **Timesheet for FreshBooks** (`freshbooks-timesheet`) is a Claude Code plugin that logs your hours in FreshBooks every workday, without opening the website. Nothing is posted until you confirm it.
 
 It works only in **Claude Code** (the terminal, the IDE extensions or the Code tab of the desktop app), on **macOS, Linux and Windows**. It is not an official FreshBooks product and it is not affiliated with FreshBooks.
+
+**[Install guide](INSTALL.md)** · **[How it works](https://josuebass09.github.io/timesheet-automation/architecture.html)** · **[Privacy and security](SECURITY.md)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
 
 <img src="docs/flow-light.png" width="100%" alt="How your hours get logged: at 17:30 the plugin reads your Claude Code sessions, Claude writes the note, you review it in a window, and only when you press Publish are the standup and the day's work saved in FreshBooks.">
 
@@ -34,6 +42,8 @@ Refinement
 Investigation
 - Compared caching strategies to reduce API response times.
 ```
+
+**Built to be trusted.** Nothing is posted until you press **Publish**, your FreshBooks tokens stay on your computer, and every pull request is tested on macOS, Linux and Windows and reviewed by two Claude models: one reviews the code, the other checks that review ([how it works](docs/ai-review.md)).
 
 ## Install
 
@@ -109,6 +119,15 @@ Nothing is posted without **Publish**: not the daily run, not the commands, not 
 - It runs only while you are logged in to Windows. If the screen is locked, the window waits until you unlock it, up to `CONFIRM_TIMEOUT`.
 - If the computer was off or asleep at 17:30, it runs when it comes back. It also runs on battery.
 - Notifications show up as Windows notifications. If you don't see them, check *Do not disturb* in the notification settings.
+
+## Your data
+
+- **Your Claude Code sessions** are read on your computer. Only a short summary of the day goes to Claude, through your own Claude Code, to write the note.
+- **FreshBooks** only gets the two entries you confirm, when you press **Publish**.
+- **Your FreshBooks tokens** stay on your computer: in the Keychain (macOS), encrypted with DPAPI (Windows) or in a file only you can read (Linux). They never appear in the chat.
+- **No analytics or telemetry.**
+
+The details, the FreshBooks permissions it asks for, and how to report a security problem are in [SECURITY.md](SECURITY.md).
 
 ## Customize
 
@@ -242,7 +261,7 @@ Each plugin version lives in its own folder, so the daily task runs `run.py`, wh
 | Linux | systemd user timer `timesheet-automation.timer` | GTK (`python3-gi`), else `zenity`; without both, the draft is kept as pending | `notify-send` |
 | Windows | Task Scheduler task `timesheet-automation` | Windows Forms (PowerShell) | Windows notification |
 
-A diagram of the whole flow is in [docs/architecture.html](docs/architecture.html). The diagram at the top of this README is made from [docs/flow.html](docs/flow.html).
+A diagram of the whole flow is at [How it works](https://josuebass09.github.io/timesheet-automation/architecture.html) (source: [docs/architecture.html](docs/architecture.html)). The diagram at the top of this README is made from [docs/flow.html](docs/flow.html).
 
 ### Tests
 
@@ -256,12 +275,11 @@ On every push, GitHub Actions runs the tests on macOS, Linux and Windows with Py
 
 ### AI review on pull requests
 
-Each pull request gets a review from two different models, as the last job of the [tests workflow](.github/workflows/tests.yml), after the regression tests. Claude Sonnet does an objective code review of the change. Claude Opus then checks that review against the code: it confirms, corrects or rejects each finding and adds what the first review missed. Only findings that pass the second review are posted as inline comments, and the review lists what was rejected and why. Claude Opus also gets the real results of the test jobs of the same run, confirms the change works as described and that tests cover it, and approves the pull request or requests changes, listing what the author must change. The approval is only posted when the regression tests passed and no verified finding is `critical` (`FAIL_ON`; `none` leaves that to the model), whatever the model says, and the `Two-model review` check passes only on an approval. Pull requests it cannot review (from a fork, or a push by anyone but the repository owner) fail the check instead of skipping it, since a skipped required check would count as passing. When the checks fail, only the repository owner can merge anyway. The review runs the script and workflow from the pull request it judges, so a change to them could make its own check pass; [`.github/CODEOWNERS`](.github/CODEOWNERS) makes every change under `.github/` need the owner's review, which means the owner reviews it by hand and merges with the admin bypass. The same review also appears on the Actions run page, in the job summary. For the review to show as an approval or a change request on GitHub, turn on *Allow GitHub Actions to create and approve pull requests* in Settings → Actions → General; without it the decision is posted as a comment and the check still follows it. The job signs in to Anthropic with [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions), so no API key is stored in the repository: GitHub gives each run a short-lived token, and the federation rule in the Claude Console only accepts pull request runs of this repository started by its owner. To see the review for a pull request without posting it:
+Each pull request gets a review from two different models, after the regression tests. Claude Sonnet reviews the change, Claude Opus checks that review against the code and the test results, and only the findings that pass its check are posted. The `Two-model review` check passes only when Claude Opus approves, the tests passed and no verified finding is critical. It signs in to Anthropic with Workload Identity Federation, so no API key is stored in the repository. The details are in [docs/ai-review.md](docs/ai-review.md).
 
-```bash
-pip install anthropic==2.12.0
-ANTHROPIC_API_KEY=... python3 .github/scripts/ai_review.py --repo josuebass09/timesheet-automation --pr 12 --dry-run
-```
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

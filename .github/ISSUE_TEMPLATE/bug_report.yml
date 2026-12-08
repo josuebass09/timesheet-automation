@@ -1,0 +1,76 @@
+name: Bug report
+description: Something doesn't work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Before you start, check [Common problems](https://github.com/josuebass09/timesheet-automation/blob/main/INSTALL.md#8-common-problems).
+        **Don't paste tokens, client names or real notes.** For a security problem, see [SECURITY.md](https://github.com/josuebass09/timesheet-automation/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did and what you saw. Error messages help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run /freshbooks-timesheet:draft
+        2. Press Publish
+        3. ...
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: System version
+      placeholder: macOS 15.2, Ubuntu 24.04 (GNOME), Windows 11...
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Shown in `/plugin`, under the installed plugins.
+      placeholder: "1.5.0"
+    validations:
+      required: true
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: Output of `claude --version`.
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: Output of `python3 --version` (`py --version` on Windows).
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last lines of `timesheet.log`, in `~/Library/Logs` on macOS, `~/.local/state` on Linux or `%APPDATA%\timesheet` on Windows. Remove anything personal first.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send it
+      options:
+        - label: I removed tokens, client names and real notes from what I pasted.
+          required: true

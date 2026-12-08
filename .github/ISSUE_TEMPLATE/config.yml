@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Install guide and common problems
+    url: https://github.com/josuebass09/timesheet-automation/blob/main/INSTALL.md
+    about: Step-by-step setup for macOS, Linux and Windows, and fixes for common problems.
+  - name: Report a security problem
+    url: https://github.com/josuebass09/timesheet-automation/security/advisories/new
+    about: Report vulnerabilities privately, not in a public issue.
