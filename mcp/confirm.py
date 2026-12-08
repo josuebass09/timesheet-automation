@@ -24,7 +24,6 @@ environment variables (Windows), stdin (GTK) or a temporary file and argv (zenit
 from __future__ import annotations
 
 import base64
-import functools
 import html
 import json
 import math
@@ -207,8 +206,8 @@ else { [Console]::Out.Write('LATER' + $fields) }
 """
 
 # Linux: run with a Python that has PyGObject (usually the system's), reading JSON on stdin.
-GTK_PROBE = ("import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk; "
-             "raise SystemExit(0 if Gtk.init_check([])[0] else 3)")
+GTK_IMPORT = "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
+GTK_PROBE = GTK_IMPORT + "; raise SystemExit(0 if Gtk.init_check([])[0] else 3)"  # also needs a display
 GTK_DIALOG = r"""
 import json, sys
 import gi
@@ -359,7 +358,7 @@ def _dialog():
         return _ask_macos
     if sys.platform == "win32":
         return _ask_windows
-    if has_display() and _gtk_python():
+    if has_display() and gtk_python():
         return _ask_gtk
     if has_display() and shutil.which("zenity"):
         return _ask_zenity
@@ -446,29 +445,45 @@ def _ask_windows(day: str, note: str, fields: dict, secs: int, error: str = "") 
     return _parse(res.stdout, note, fields)
 
 
-@functools.lru_cache(maxsize=None)
-def _gtk_python() -> str | None:
-    """A Python that can open a GTK 3 window: this one, or the system's (where python3-gi lives)."""
+_GTK_FOUND: dict = {}  # need_display -> Python; only hits are kept, so a failed probe is tried again
+
+
+def gtk_python(need_display: bool = True) -> str | None:
+    """A Python with GTK 3 for Python: this one, or the system's (where python3-gi lives).
+
+    need_display=False only checks that GTK for Python is installed, for setup run without a desktop.
+    """
+    if need_display in _GTK_FOUND:
+        return _GTK_FOUND[need_display]
     for exe in dict.fromkeys([sys.executable, "/usr/bin/python3"]):
         if not exe or not os.path.exists(exe):
             continue
         try:
-            res = subprocess.run([exe, "-I", "-c", GTK_PROBE], capture_output=True, timeout=30,
-                                 stdin=subprocess.DEVNULL)
+            res = subprocess.run([exe, "-I", "-c", GTK_PROBE if need_display else GTK_IMPORT],
+                                 capture_output=True, timeout=15, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             continue
         if res.returncode == 0:
+            _GTK_FOUND[need_display] = exe
             return exe
     return None
 
 
 def _ask_gtk(day: str, note: str, fields: dict, secs: int, error: str = "") -> tuple:
+    """The GTK window; if it can't run, the zenity steps instead (or the error when zenity is missing)."""
     payload = dict(fields, title=f"Timesheet {day}", prompt=prompt_text(day, error), note=note, secs=secs)
-    res = subprocess.run([_gtk_python(), "-I", "-c", GTK_DIALOG], input=json.dumps(payload).encode("utf-8"),
-                         capture_output=True, timeout=secs + 120)
-    if res.returncode != 0:
-        raise RuntimeError(f"confirmation dialog failed: {res.stderr.decode('utf-8', 'replace').strip()[:300]}")
-    return _parse(res.stdout.decode("utf-8"), note, fields)
+    try:
+        res = subprocess.run([gtk_python() or "python3", "-I", "-c", GTK_DIALOG],
+                             input=json.dumps(payload).encode("utf-8"), capture_output=True, timeout=secs + 120)
+        failure = res.stderr.decode("utf-8", "replace").strip()[:300] if res.returncode != 0 else ""
+    except OSError as err:
+        failure = str(err)
+    if not failure:
+        return _parse(res.stdout.decode("utf-8"), note, fields)
+    if shutil.which("zenity"):
+        print(f"GTK confirmation window failed, using zenity: {failure}", file=sys.stderr)
+        return _ask_zenity(day, note, fields, secs, error)
+    raise RuntimeError(f"confirmation dialog failed: {failure}")
 
 
 def _zenity(args: list, secs: int) -> subprocess.CompletedProcess:

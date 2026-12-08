@@ -50,6 +50,10 @@ def done(code, out=""):
     return subprocess.CompletedProcess([], code, out, "")
 
 
+def failed(stderr):
+    return subprocess.CompletedProcess([], 1, b"", stderr)
+
+
 def dialog_out(action, meeting="Acme Standup", meeting_hours="0.5", general_hours="7.5", note="note"):
     return SEP.join([action, meeting, meeting_hours, general_hours, note])
 
@@ -162,7 +166,7 @@ class ConfirmParseTest(unittest.TestCase):
 
     def test_gtk_window_gets_text_through_stdin(self):
         fake = done(0, dialog_out("PUBLISH", "Sprint planning", "1", note="Tickets: ok ñ").encode("utf-8"))
-        with mock.patch.object(confirm, "_gtk_python", return_value="/usr/bin/python3"), \
+        with mock.patch.object(confirm, "gtk_python", return_value="/usr/bin/python3"), \
                 mock.patch.object(confirm.subprocess, "run", return_value=fake) as run:
             self.assertEqual(confirm._ask_gtk("2026-12-02", 'a "quoted" note; $(rm -rf)', FIELDS, 60),
                              ("publish", "Tickets: ok ñ", SPRINT))
@@ -172,12 +176,78 @@ class ConfirmParseTest(unittest.TestCase):
         self.assertEqual((payload["note"], payload["meeting_note"], payload["meeting_hours"], payload["general_hours"],
                           payload["secs"]), ('a "quoted" note; $(rm -rf)', "Acme Standup", "0.5", "7.5", 60))
 
+    def run_gtk_script(self, code, meeting="Daily Standup\nRetro", note="Tickets: ok ñ", hours=("1.5", "6.5")):
+        """Run GTK_DIALOG against a stand-in for GTK, so CI checks the script without a desktop."""
+        views, entries = [mock.MagicMock(), mock.MagicMock()], [mock.MagicMock(), mock.MagicMock()]
+        for view, text in zip(views, (meeting, note)):
+            view.get_buffer.return_value.get_text.return_value = text
+        for entry, text in zip(entries, hours):
+            entry.get_text.return_value = text
+        gtk, glib = mock.MagicMock(), mock.MagicMock()
+        gtk.TextView.side_effect, gtk.Entry.side_effect = views, entries
+        gtk.Dialog.return_value.run.return_value = code
+        gtk.Dialog.return_value.response.return_value = None  # as Gtk.Dialog.response does
+        repository = mock.MagicMock(Gtk=gtk, GLib=glib)
+        payload = dict(FIELDS, title="Timesheet 2026-12-02", prompt="p", note="drafted", secs=60)
+        stdin = io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8")))
+        out = io.BytesIO()
+        with mock.patch.dict(sys.modules, {"gi": mock.MagicMock(repository=repository), "gi.repository": repository}), \
+                mock.patch.object(sys, "stdin", stdin), mock.patch.object(sys, "stdout", mock.Mock(buffer=out)):
+            exec(compile(confirm.GTK_DIALOG, "GTK_DIALOG", "exec"), {"__name__": "__main__"})
+        return out.getvalue().decode("utf-8"), views, gtk, glib
+
+    def test_gtk_script_returns_both_notes_and_the_hours(self):
+        out, views, gtk, glib = self.run_gtk_script(3)
+        self.assertEqual(confirm._parse(out, "x", FIELDS),
+                         ("publish", "Tickets: ok ñ",
+                          {"meeting_note": "Daily Standup\nRetro", "meeting_hours": "1.5", "general_hours": "6.5"}))
+        views[0].get_buffer.return_value.set_text.assert_called_with("Acme Standup")
+        views[1].get_buffer.return_value.set_text.assert_called_with("drafted")
+        self.assertEqual([c[0] for c in gtk.Entry.call_args_list], [(), ()])  # values go in as keywords
+        self.assertEqual([c[1]["text"] for c in gtk.Entry.call_args_list], ["0.5", "7.5"])
+        secs, give_up = glib.timeout_add_seconds.call_args[0]
+        self.assertEqual(secs, 60)
+        self.assertFalse(give_up())  # one shot
+        gtk.Dialog.return_value.response.assert_called_with(2)  # Later
+        self.assertTrue(self.run_gtk_script(2)[0].startswith("LATER" + SEP))
+        self.assertEqual(self.run_gtk_script(1)[0], "SKIP")
+        self.assertTrue(self.run_gtk_script(-4)[0].startswith("LATER" + SEP))  # Esc or closed
+
+    def test_gtk_failure_falls_back_to_zenity(self):
+        with mock.patch.object(confirm, "gtk_python", return_value="/usr/bin/python3"), \
+                mock.patch.object(confirm.subprocess, "run", return_value=failed(b"AttributeError: no x")), \
+                mock.patch.object(confirm.shutil, "which", return_value="/usr/bin/zenity"), \
+                mock.patch.object(confirm, "_ask_zenity", return_value=("later", "note", FIELDS)) as zenity, \
+                mock.patch("sys.stderr", new=io.StringIO()) as err:
+            self.assertEqual(confirm._ask_gtk("2026-12-02", "note", FIELDS, 60), ("later", "note", FIELDS))
+        zenity.assert_called_once_with("2026-12-02", "note", FIELDS, 60, "")
+        self.assertIn("using zenity: AttributeError", err.getvalue())
+        with mock.patch.object(confirm, "gtk_python", return_value="/usr/bin/python3"), \
+                mock.patch.object(confirm.subprocess, "run", return_value=failed(b"boom")), \
+                mock.patch.object(confirm.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "confirmation dialog failed"):
+                confirm._ask_gtk("2026-12-02", "note", FIELDS, 60)
+
+    def test_gtk_probe_keeps_only_a_hit(self):
+        with mock.patch.dict(confirm._GTK_FOUND, clear=True), mock.patch.object(confirm.sys, "executable", "/opt/py"), \
+                mock.patch.object(confirm.os.path, "exists", return_value=True), \
+                mock.patch.object(confirm.subprocess, "run", side_effect=[done(3), done(3), done(0)]) as run:
+            self.assertIsNone(confirm.gtk_python())  # both Pythons fail: not remembered
+            self.assertEqual(confirm.gtk_python(), run.call_args[0][0][0])  # tried again, found
+            self.assertEqual(confirm.gtk_python(), run.call_args[0][0][0])  # remembered, no new probe
+        self.assertEqual(run.call_count, 3)
+        self.assertIn("init_check", run.call_args[0][0][3])
+        with mock.patch.dict(confirm._GTK_FOUND, clear=True), \
+                mock.patch.object(confirm.subprocess, "run", return_value=done(0)) as run:
+            confirm.gtk_python(need_display=False)
+        self.assertNotIn("init_check", run.call_args[0][0][3])  # setup without a desktop
+
     def test_linux_prefers_the_gtk_window_and_falls_back_to_zenity(self):
         with mock.patch.dict(os.environ, {"DISPLAY": ":0"}), mock.patch.object(confirm.sys, "platform", "linux"), \
                 mock.patch.object(confirm.shutil, "which", return_value="/usr/bin/zenity"):
-            with mock.patch.object(confirm, "_gtk_python", return_value="/usr/bin/python3"):
+            with mock.patch.object(confirm, "gtk_python", return_value="/usr/bin/python3"):
                 self.assertIs(confirm._dialog(), confirm._ask_gtk)
-            with mock.patch.object(confirm, "_gtk_python", return_value=None):
+            with mock.patch.object(confirm, "gtk_python", return_value=None):
                 self.assertIs(confirm._dialog(), confirm._ask_zenity)
 
     def test_macos_and_windows_dialogs_return_fields_on_later(self):

@@ -60,7 +60,7 @@ def linux_warnings() -> list:
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         warnings.append("no graphical session in this shell (DISPLAY/WAYLAND_DISPLAY unset). Run setup from "
                         "a terminal on your desktop so the daily run can open the dialog.")
-    if not (confirm._gtk_python() or shutil.which("zenity")):
+    if not (confirm.gtk_python(need_display=False) or shutil.which("zenity")):
         warnings.append("no dialog found: neither GTK for Python nor zenity can open the confirmation window, so "
                         "the daily run leaves drafts pending for /freshbooks-timesheet:confirm. Install one, e.g. "
                         "sudo apt install python3-gi gir1.2-gtk-3.0")

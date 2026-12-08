@@ -86,8 +86,15 @@ class SetupScriptTest(unittest.TestCase):
                 bare.pop(key, None)
             res = self.run_setup(env=bare)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            for hint in ("no graphical session", "no dialog found", "notify-send not found"):
+            for hint in ("no graphical session", "notify-send not found"):
                 self.assertIn(hint, res.stdout)
+            # GTK for Python counts even without a desktop; without it and zenity, setup says so.
+            sys.path.insert(0, str(ROOT / "mcp"))
+            import confirm
+            if sys.platform.startswith("linux") and not confirm.gtk_python(need_display=False):
+                self.assertIn("no dialog found", res.stdout)
+            else:
+                self.assertNotIn("no dialog found", res.stdout)
 
             res = self.run_setup("--uninstall", env=env)
             self.assertEqual(res.returncode, 0, res.stdout)

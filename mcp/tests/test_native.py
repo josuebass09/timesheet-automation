@@ -104,7 +104,7 @@ class LinuxNativeTest(unittest.TestCase):
         self.assertEqual(res.returncode, 5, res.stderr)
 
     def test_gtk_window_timeout_keeps_the_values(self):
-        if not confirm._gtk_python():
+        if not confirm.gtk_python():
             self.skipTest("no Python with GTK 3 (python3-gi and gir1.2-gtk-3.0)")
         self.assertEqual(confirm._ask_gtk("2026-12-02", NOTE, FIELDS, 2), ("later", NOTE, FIELDS))
 
