@@ -212,6 +212,11 @@ class AskTest(unittest.TestCase):
             "returned JSON without valid findings": message({"summary": "s", "findings": "none"}),
             "returned JSON without valid summary, findings": message({}),
             "returned JSON without valid (the reply is not a JSON object)": message([1, 2]),
+            "returned JSON without valid findings[0].line, findings[0].severity": message(
+                {"summary": "s", "findings": [dict(finding(3), line="3", severity="blocker")]}),
+            "returned JSON without valid findings[1].file": message(
+                {"summary": "s", "findings": [finding(3), {k: v for k, v in finding(4).items() if k != "file"}]}),
+            "findings[0].category and 3 more": message({"summary": "s", "findings": [{}]}),  # 8 missing, 5 named
             "request failed: overloaded": RuntimeError("overloaded"),
         }
         for expected, reply in cases.items():
@@ -359,6 +364,18 @@ class RunTest(unittest.TestCase):
             self.assertEqual(gh.posted[0]["event"], "COMMENT")
             self.assertIn("The peer review failed", gh.posted[0]["body"])
             self.assertIn("returned JSON without valid", log[-1])
+
+    def test_malformed_verdict_is_a_peer_failure(self):
+        replies = self.replies()
+        peer = json.loads(replies[PEER].content[1].text)
+        del peer["verdicts"][0]["finding"]["line"]  # a verdict whose finding has no line
+        peer["verdicts"][1]["verdict"] = "maybe"     # and one with a verdict outside the enum
+        replies[PEER] = message(peer, model=PEER)
+        gh, log = FakeGitHub(), []
+        self.assertEqual(ai.run("o/r", 7, False, ENV, gh=gh, client=FakeClient(replies), out=log.append), 1)
+        self.assertEqual(gh.posted[0]["event"], "COMMENT")
+        self.assertIn("The peer review failed", gh.posted[0]["body"])
+        self.assertIn("without valid verdicts[0].finding.line, verdicts[1].verdict", log[-1])
 
     def test_first_review_failure(self):
         gh, client = FakeGitHub(), FakeClient({REVIEWER: message(stop="refusal", blocks=[])})
