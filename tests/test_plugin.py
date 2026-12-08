@@ -81,12 +81,12 @@ class SetupScriptTest(unittest.TestCase):
             self.assertEqual(self.run_setup(env=env).returncode, 0)
             self.assertIn("FB_BUSINESS_ID=42", (conf / "config.env").read_text(encoding="utf-8"))
 
-            bare = dict(env, PATH=tmp)  # no zenity, notify-send or claude; no desktop session
+            bare = dict(env, PATH=tmp)  # no zenity, notify-send or claude; no desktop session, so no GTK window
             for key in ("DISPLAY", "WAYLAND_DISPLAY"):
                 bare.pop(key, None)
             res = self.run_setup(env=bare)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            for hint in ("no graphical session", "zenity not found", "notify-send not found"):
+            for hint in ("no graphical session", "no dialog found", "notify-send not found"):
                 self.assertIn(hint, res.stdout)
 
             res = self.run_setup("--uninstall", env=env)

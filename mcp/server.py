@@ -87,8 +87,8 @@ TOOLS = [
     {
         "name": "timesheet_submit",
         "description": "Submit the standup + General entries for a day. Opens a confirmation dialog where the "
-                       "user can edit the note; posts only if they press Publish. Returns whether it was "
-                       "published, left pending (Later) or skipped.",
+                       "user can edit the note, the standup's note and both entries' hours; posts only if they "
+                       "press Publish. Returns whether it was published, left pending (Later) or skipped.",
         "inputSchema": {"type": "object", "properties": {
             "date": DATE_PROP, "note": {"type": "string", "description": "General note, in the format of the style examples"}},
             "required": ["date", "note"]},

@@ -16,4 +16,4 @@ This plugin only works in Claude Code. If the `timesheet_draft_window` tool is n
 
 Only when the user asks to see or write the note in the chat instead of a window: call `timesheet_digest`, write the note exactly as its `instructions` say, show it, and call `timesheet_submit` if they want to send it.
 
-If no window can open (for example a Linux machine without `zenity`), the draft stays pending: suggest `/freshbooks-timesheet:confirm` or the terminal command it gives. If a tool fails, call `timesheet_status` and relay its `next_steps`. If setup is not done, suggest `/freshbooks-timesheet:setup`.
+If no window can open (for example a Linux machine without GTK for Python or `zenity`), the draft stays pending: suggest `/freshbooks-timesheet:confirm` or the terminal command it gives. If a tool fails, call `timesheet_status` and relay its `next_steps`. If setup is not done, suggest `/freshbooks-timesheet:setup`.

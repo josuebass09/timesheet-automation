@@ -49,7 +49,8 @@ class FlowBase(unittest.TestCase):
 
         def ask(day, note, cfg):
             self.asked.append((day, note))
-            return self.answers.pop(0)
+            answer = self.answers.pop(0)
+            return answer if len(answer) == 3 else (*answer, None)  # (action, note[, times])
 
         return timesheet.Flow(self.cfg, client=fb.Client(self.cfg, MemoryStore(tokens()), opener=self.api),
                               generate=generate, ask=ask, notify=self.notes.append)
@@ -65,6 +66,16 @@ class FlowTest(FlowBase):
         self.assertEqual([p["note"] for p in self.posts()], [STANDUP, "Tickets: PROJ-1 fix (edited)"])
         self.assertIsNone(timesheet.load_pending(WED))
         self.assertIn("logged", self.notes[-1])
+
+    def test_publish_uses_the_meetings_note_and_hours_from_the_window(self):
+        times = {"meeting_note": "Sprint planning", "meeting_minutes": 90, "general_minutes": 360}
+        self.answers = [("publish", NOTE, times)]
+        self.assertEqual(self.flow().process_day(WED, "run"), "publish")
+        self.assertEqual([(p["note"], p["duration"]) for p in self.posts()],
+                         [("Sprint planning", 5400), (NOTE, 21600)])
+        # FreshBooks now lists them under the new Meetings note: the next run sees the day as logged.
+        self.api.existing = [{"note": "Sprint planning"}, {"note": NOTE}]
+        self.assertEqual(self.flow().process_day(WED, "run"), "complete")
 
     def test_later_keeps_pending_and_reuses_it_without_regenerating(self):
         self.answers = [("later", NOTE + "\nResearch: x"), ("publish", NOTE + "\nResearch: x")]

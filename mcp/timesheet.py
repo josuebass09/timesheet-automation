@@ -180,9 +180,9 @@ class Flow:
 
     def confirm_and_post(self, day: date, note: str) -> str:
         save_original(day, note)  # no-op when the drafted version is already stored
-        action, note = self.ask(day.isoformat(), note, self.cfg)
+        action, note, times = self.ask(day.isoformat(), note, self.cfg)
         if action == confirm.PUBLISH:
-            result = fb.post_day(self.cfg, self.client, day, note)
+            result = fb.post_day(self.cfg, self.client, day, note, times)
             learned = notes.record_adjustment(self.cfg, day, load_original(day), note)
             clear_pending(day)
             self.log(f"{day}: posted {json.dumps(result)}"
@@ -211,7 +211,7 @@ class Flow:
         if mode == "ask" and is_skipped(day):
             (pending_dir() / f"{day}.skip").unlink()
             self.log(f"{day}: asked for again; the earlier Skip no longer applies")
-        if mode in ("run", "confirm", "ask") and fb.day_complete(self.existing(day), self.cfg["STANDUP_NOTE"]):
+        if mode in ("run", "confirm", "ask") and fb.day_complete(self.existing(day), fb.meeting_notes(self.cfg, day)):
             clear_pending(day)
             self.log(f"{day}: already logged, skip")
             return "complete"

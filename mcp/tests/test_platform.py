@@ -1,4 +1,5 @@
 """Cross-platform pieces: file locks, confirmation dialogs, launcher, scheduler builders."""
+import io
 import json
 import os
 import plistlib
@@ -40,56 +41,186 @@ class LockTest(unittest.TestCase):
             fh.close()
 
 
+FIELDS = {"meeting_note": "Acme Standup", "meeting_hours": "0.5", "general_hours": "7.5"}
+SEP = confirm.SEP
+SPRINT = dict(FIELDS, meeting_note="Sprint planning", meeting_hours="1")
+
+
+def done(code, out=""):
+    return subprocess.CompletedProcess([], code, out, "")
+
+
+def dialog_out(action, meeting="Acme Standup", meeting_hours="0.5", general_hours="7.5", note="note"):
+    return SEP.join([action, meeting, meeting_hours, general_hours, note])
+
+
 class ConfirmParseTest(unittest.TestCase):
     def test_parse(self):
-        self.assertEqual(confirm._parse("PUBLISH\r\nTickets: A\r\n\r\nPR reviews: #1", "x"),
-                         ("publish", "Tickets: A\n\nPR reviews: #1"))
-        self.assertEqual(confirm._parse("SKIP", "x"), ("skip", "x"))
-        self.assertEqual(confirm._parse("LATER", "x"), ("later", "x"))
-        self.assertEqual(confirm._parse("LATER\r\nTickets: edited\r\n", "x"), ("later", "Tickets: edited"))
-        self.assertEqual(confirm._parse("PUBLISH\n   ", "x"), ("later", "x"))
+        edited = dict(FIELDS, meeting_note="Sprint planning", meeting_hours="1.5")
+        out = dialog_out("PUBLISH", "Sprint planning ", " 1.5", note="Tickets: A\r\n\r\nPR reviews: #1")
+        self.assertEqual(confirm._parse(out, "x", FIELDS),
+                         ("publish", "Tickets: A\n\nPR reviews: #1", edited))
+        self.assertEqual(confirm._parse("SKIP", "x", FIELDS), ("skip", "x", FIELDS))
+        self.assertEqual(confirm._parse("LATER", "x", FIELDS), ("later", "x", FIELDS))
+        self.assertEqual(confirm._parse(dialog_out("LATER", note="Tickets: edited\r\n"), "x", FIELDS),
+                         ("later", "Tickets: edited", FIELDS))
+        self.assertEqual(confirm._parse(dialog_out("PUBLISH", note="   "), "x", FIELDS), ("later", "x", FIELDS))
+        # The note is kept whole; normalize() turns a stray separator into a space.
+        self.assertEqual(confirm._parse(dialog_out("PUBLISH", note=f"a{SEP}b"), "x", FIELDS)[1], "a b")
         # Sections stay apart: single blank lines are kept, runs of them collapse, bullets stay.
         self.assertEqual(confirm.normalize("\n Ticket Work \n-  PROJ-1:  fix\n\n\n\nOthers\n- docs\n\n"),
                          "Ticket Work\n- PROJ-1: fix\n\nOthers\n- docs")
 
+    def test_default_fields_come_from_config(self):
+        self.assertEqual(confirm.default_fields(CFG), FIELDS)
+        other = dict(CFG, STANDUP_MINUTES="60", GENERAL_MINUTES="405")
+        self.assertEqual(confirm.default_fields(other)["general_hours"], "6.75")
+
+    def test_read_times_accepts_hours_like_1_and_1_5(self):
+        for text, minutes in (("1", 60), ("1.5", 90), ("1,5", 90), (" 2 h", 120), ("0.25", 15), ("24", 1440)):
+            self.assertEqual(confirm.parse_hours(text, "Meetings"), minutes, text)
+        self.assertEqual(confirm.read_times({"meeting_note": "  Sprint   planning ", "meeting_hours": "1.5",
+                                             "general_hours": "6"}),
+                         {"meeting_note": "Sprint planning", "meeting_minutes": 90, "general_minutes": 360})
+
+    def test_the_meetings_note_keeps_its_lines(self):
+        out = dialog_out("PUBLISH", "Daily Standup\r\nSprint   planning\n\n\nRetro\n", "1.5", note="Tickets: A")
+        action, note, fields = confirm._parse(out, "x", FIELDS)
+        self.assertEqual(confirm.read_times(fields)["meeting_note"], "Daily Standup\nSprint planning\n\nRetro")
+        argv = []
+        with mock.patch.object(confirm.subprocess, "run", side_effect=lambda a, **k: argv.append(a) or done(1)):
+            confirm._ask_zenity("2026-12-02", "note", dict(FIELDS, meeting_note="Daily\nRetro"), 60, "fix it")
+        self.assertIn("--add-entry=Meetings note [Daily / Retro]", argv[0])  # zenity's entries are one line
+
+    def test_read_times_rejects_bad_values(self):
+        for text in ("", "abc", "0", "-1", "25", "nan", "inf", "0.001"):
+            with self.assertRaisesRegex(ValueError, "General hours must be"):
+                confirm.read_times(dict(FIELDS, general_hours=text))
+        with self.assertRaisesRegex(ValueError, "Meetings note"):
+            confirm.read_times(dict(FIELDS, meeting_note="  "))
+        with self.assertRaisesRegex(ValueError, "more than 24 hours"):
+            confirm.read_times(dict(FIELDS, meeting_hours="4", general_hours="20.5"))
+
+    def test_ask_returns_times_on_publish_and_asks_again_after_a_bad_value(self):
+        answers = [("publish", "edited", dict(FIELDS, meeting_hours="1,5x")),
+                   ("publish", "edited", dict(FIELDS, meeting_hours="1,5"))]
+        calls = []
+
+        def dialog(day, note, fields, secs, error):
+            calls.append((note, fields, error))
+            return answers.pop(0)
+        with mock.patch.object(confirm, "_dialog", return_value=dialog), \
+                mock.patch.dict(os.environ, {"TIMESHEET_CONFIRM": ""}):
+            self.assertEqual(confirm.ask("2026-12-02", "note", CFG),
+                             ("publish", "edited", {"meeting_note": "Acme Standup", "meeting_minutes": 90,
+                                                    "general_minutes": 450}))
+        self.assertEqual(calls[0], ("note", FIELDS, ""))
+        self.assertEqual(calls[1][:2], ("edited", dict(FIELDS, meeting_hours="1,5x")))  # the user's values come back
+        self.assertIn("Meetings hours must be", calls[1][2])
+
+    def test_ask_ignores_the_hours_on_later_and_skip(self):
+        for action in ("later", "skip"):
+            dialog = mock.Mock(return_value=(action, "edited", dict(FIELDS, meeting_hours="bad")))
+            with mock.patch.object(confirm, "_dialog", return_value=dialog), \
+                    mock.patch.dict(os.environ, {"TIMESHEET_CONFIRM": ""}):
+                self.assertEqual(confirm.ask("2026-12-02", "note", CFG), (action, "edited", None))
+            self.assertEqual(dialog.call_count, 1)
+
     def test_zenity_two_steps_keep_edits(self):
-        def done(code, out=""):
-            return subprocess.CompletedProcess([], code, out, "")
-        cases = [([done(0, "Tickets: edited\n"), done(0)], ("publish", "Tickets: edited")),
-                 ([done(0, "Tickets: edited\n"), done(1)], ("later", "Tickets: edited")),  # Save for later
-                 ([done(1, "Skip\n")], ("skip", "note")),
-                 ([done(1)], ("later", "note")),
-                 ([done(5, "Tickets: edited\nvie")], ("later", "note"))]  # timeout output is unreliable
+        form = SEP.join(["Sprint planning", "1.5", ""]) + "\n"
+        cases = [([done(0, "Tickets: edited\n"), done(0, form)],
+                  ("publish", "Tickets: edited", dict(FIELDS, meeting_note="Sprint planning", meeting_hours="1.5"))),
+                 ([done(0, "Tickets: edited\n"), done(0, SEP * 2 + "\n")], ("publish", "Tickets: edited", FIELDS)),
+                 ([done(0, "Tickets: edited\n"), done(1)], ("later", "Tickets: edited", FIELDS)),  # Save for later
+                 ([done(0, "Tickets: edited\n"), done(5)], ("later", "Tickets: edited", FIELDS)),  # form timed out
+                 ([done(1, "Skip\n")], ("skip", "note", FIELDS)),
+                 ([done(1)], ("later", "note", FIELDS)),
+                 ([done(5, "Tickets: edited\nvie")], ("later", "note", FIELDS))]  # timeout output is unreliable
         for results, expected in cases:
             with mock.patch.object(confirm.subprocess, "run", side_effect=results) as run:
-                self.assertEqual(confirm._ask_zenity("2026-12-02", "note", CFG, 60), expected)
+                self.assertEqual(confirm._ask_zenity("2026-12-02", "note", FIELDS, 60), expected)
             self.assertEqual(run.call_count, len(results))
             argv = run.call_args_list[0][0][0]
             self.assertIn("--extra-button=Skip", argv)
             self.assertTrue(any(a.startswith("--filename=") for a in argv))
             self.assertFalse(any("note" == a for a in argv))  # note travels in a temp file
+            if len(results) == 2:
+                form_argv = run.call_args_list[1][0][0]
+                self.assertIn("--forms", form_argv)
+                self.assertIn("--add-entry=Meetings note [Acme Standup]", form_argv)
+                self.assertIn("--add-entry=Meetings hours [0.5]", form_argv)
+                self.assertIn("--add-entry=General hours [7.5]", form_argv)
+                self.assertIn(f"--separator={SEP}", form_argv)
 
-    def test_macos_and_windows_dialogs_return_text_on_later(self):
+    def test_zenity_shows_only_the_form_again_after_a_bad_value(self):
+        with mock.patch.object(confirm.subprocess, "run", return_value=done(0, SEP.join(["", "2", ""]))) as run:
+            self.assertEqual(confirm._ask_zenity("2026-12-02", "edited", FIELDS, 60, "Meetings hours must be..."),
+                             ("publish", "edited", dict(FIELDS, meeting_hours="2")))
+        argv = run.call_args[0][0]
+        self.assertIn("--forms", argv)
+        self.assertTrue(any(a.startswith("--text=Meetings hours must be") for a in argv))
+
+    def test_gtk_window_gets_text_through_stdin(self):
+        fake = done(0, dialog_out("PUBLISH", "Sprint planning", "1", note="Tickets: ok ñ").encode("utf-8"))
+        with mock.patch.object(confirm, "_gtk_python", return_value="/usr/bin/python3"), \
+                mock.patch.object(confirm.subprocess, "run", return_value=fake) as run:
+            self.assertEqual(confirm._ask_gtk("2026-12-02", 'a "quoted" note; $(rm -rf)', FIELDS, 60),
+                             ("publish", "Tickets: ok ñ", SPRINT))
+        argv, payload = run.call_args[0][0], json.loads(run.call_args[1]["input"])
+        self.assertEqual(argv[:3], ["/usr/bin/python3", "-I", "-c"])
+        self.assertNotIn("quoted", argv[3])
+        self.assertEqual((payload["note"], payload["meeting_note"], payload["meeting_hours"], payload["general_hours"],
+                          payload["secs"]), ('a "quoted" note; $(rm -rf)', "Acme Standup", "0.5", "7.5", 60))
+
+    def test_linux_prefers_the_gtk_window_and_falls_back_to_zenity(self):
+        with mock.patch.dict(os.environ, {"DISPLAY": ":0"}), mock.patch.object(confirm.sys, "platform", "linux"), \
+                mock.patch.object(confirm.shutil, "which", return_value="/usr/bin/zenity"):
+            with mock.patch.object(confirm, "_gtk_python", return_value="/usr/bin/python3"):
+                self.assertIs(confirm._dialog(), confirm._ask_gtk)
+            with mock.patch.object(confirm, "_gtk_python", return_value=None):
+                self.assertIs(confirm._dialog(), confirm._ask_zenity)
+
+    def test_macos_and_windows_dialogs_return_fields_on_later(self):
         script = "\n".join(confirm.MAC_DIALOG)
         self.assertNotIn("cancel button", script)  # a cancel button would drop the edited text
-        self.assertIn('"Later" then return "LATER" & linefeed & theText', script)
-        self.assertIn('Write("LATER`n" + $box.Text)', confirm.WINDOWS_DIALOG)
+        self.assertIn('return "LATER" & theFields', script)
+        self.assertIn("abortModal", script)  # gives up after CONFIRM_TIMEOUT
+        self.assertIn("Write('LATER' + $fields)", confirm.WINDOWS_DIALOG)
+        for name in ("TS_MEETING_NOTE", "TS_MEETING_HOURS", "TS_GENERAL_HOURS"):
+            self.assertIn(f"$env:{name}", confirm.WINDOWS_DIALOG)
+
+    def test_macos_dialog_passes_text_through_argv(self):
+        fake = done(0, dialog_out("PUBLISH", "Sprint planning", "1", note="Tickets: ok") + "\n")
+        with mock.patch.object(confirm.subprocess, "run", return_value=fake) as run:
+            self.assertEqual(confirm._ask_macos("2026-12-02", 'a "quoted" note', FIELDS, 60),
+                             ("publish", "Tickets: ok", SPRINT))
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[-5:], ['a "quoted" note', "Acme Standup", "0.5", "7.5", "60"])
+        self.assertFalse(any("quoted" in a for a in argv[:-6]))
 
     def test_windows_dialog_passes_text_through_env(self):
-        fake = subprocess.CompletedProcess([], 0, "PUBLISH\nTickets: ok", "")
+        fake = done(0, dialog_out("PUBLISH", "Sprint planning", "1", note="Tickets: ok"))
         with mock.patch.object(confirm, "_powershell", return_value=fake) as ps:
-            self.assertEqual(confirm._ask_windows("2026-12-02", 'a "quoted" note; $(rm -rf)', CFG, 60),
-                             ("publish", "Tickets: ok"))
+            self.assertEqual(confirm._ask_windows("2026-12-02", 'a "quoted" note; $(rm -rf)', FIELDS, 60),
+                             ("publish", "Tickets: ok", SPRINT))
         script, env = ps.call_args[0][0], ps.call_args[0][1]
         self.assertEqual(env["TS_NOTE"], 'a "quoted" note; $(rm -rf)')
+        self.assertEqual((env["TS_MEETING_NOTE"], env["TS_MEETING_HOURS"], env["TS_GENERAL_HOURS"]),
+                         ("Acme Standup", "0.5", "7.5"))
         self.assertNotIn("quoted", script)
         self.assertIn("$env:TS_NOTE", script)
+
+    def test_terminal_edits_the_hours(self):
+        answers = iter(["h", "Sprint planning", "1.5", "", "p"])
+        with mock.patch("builtins.input", lambda _: next(answers)), mock.patch("sys.stdout", new=io.StringIO()):
+            self.assertEqual(confirm._ask_terminal("2026-12-02", "note", FIELDS, 60),
+                             ("publish", "note", dict(FIELDS, meeting_note="Sprint planning", meeting_hours="1.5")))
 
     def test_no_dialog_without_display_or_tty(self):
         env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "TIMESHEET_CONFIRM")}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(confirm.sys, "platform", "linux"), \
                 mock.patch.object(confirm.sys, "stdin", None):
-            self.assertEqual(confirm.ask("2026-12-02", "note", CFG), ("later", "note"))
+            self.assertEqual(confirm.ask("2026-12-02", "note", CFG), ("later", "note", None))
 
 
 class LauncherTest(unittest.TestCase):

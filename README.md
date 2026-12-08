@@ -13,7 +13,7 @@ It works only in **Claude Code** (the terminal, the IDE extensions or the Code t
 **What it does.** Monday to Friday at 17:30:
 
 1. It reads your Claude Code sessions for the day, and Claude writes a summary.
-2. It opens a window with the summary, which you can edit.
+2. It opens a window with the summary, which you can edit, and the length of each entry.
 3. If you press **Publish**, it creates two entries in FreshBooks:
    - **Standup**: the daily meeting, 30 min. You choose the name, for example "Acme Standup".
    - **General**: the summary of the day, 7.5 h, in sections and in the style of your examples:
@@ -55,12 +55,18 @@ It does not work in the claude.ai chat or in Cowork, because it needs a local MC
 
 ## Daily use
 
-Monday to Friday at 17:30, a window opens with the day's note. You can edit it and choose:
-- **Publish**: creates the two entries in FreshBooks.
-- **Later**: keeps the draft, with your changes, and the window opens your version next time. If you don't answer before `CONFIRM_TIMEOUT`, the draft is also kept. Claude Code reminds you about pending drafts.
+Monday to Friday at 17:30, a window opens with the day's two entries:
+- **Meetings**: the standup entry's note, which can take several lines, and its hours.
+- **General**: its hours and the day's note.
+
+The hours start at `STANDUP_MINUTES` and `GENERAL_MINUTES` and take values such as `1` or `1.5` (`1,5` works too); together they can't pass 24. A value that isn't valid opens the window again with your changes and what to fix. You can edit everything and choose:
+- **Publish**: creates the two entries in FreshBooks, with the note and hours in the window.
+- **Later**: keeps the draft, with your changes to the note, and the window opens your version next time. The Meetings note and the hours start again from `config.env`. If you don't answer before `CONFIRM_TIMEOUT`, the draft is also kept. Claude Code reminds you about pending drafts.
 - **Skip**: that day is not logged, and you won't be asked again.
 
 If you posted by mistake, undo it with `/freshbooks-timesheet:undo DATE`.
+
+Changing the hours for a day doesn't change `config.env`. If a day has fewer hours than `STANDUP_MINUTES` + `GENERAL_MINUTES`, `/freshbooks-timesheet:hours` shows it as partial. When you rename the Meetings entry for a day, the plugin remembers that name for that day, so it doesn't add a second Meetings entry later.
 
 **Edit the note and the plugin learns.** Besides editing in the window, you can ask Claude with `/freshbooks-timesheet:edit [DATE]`: describe the changes ("add the client call", "make it shorter") or paste your own version, and it is saved as a draft without posting. Each time you post a note with changes, the plugin saves the version it wrote and the one you posted. The latest ones are used as examples for the next notes, so over time they sound more like you.
 
@@ -86,15 +92,16 @@ Nothing is posted without **Publish**: not the daily run, not the commands, not 
 
 **macOS**
 - It runs only while you are logged in. If the Mac was asleep at 17:30, it runs when it wakes up. If it was off, that day is offered in the next run.
-- In the window, Return presses **Publish**; Option+Return adds a line break.
+- In the window, Return adds a line break in the note and presses **Publish** from the other fields. Esc presses **Later**.
 - Notifications show up under the name *Script Editor*. If you don't see them, turn them on in System Settings → Notifications.
 - The agent saves your session's `PATH` to find `claude`, and `node` if you installed Claude Code with npm. If you change your Node version or move `claude`, run the setup again.
 - Edit `config.env` with `nano`, not TextEdit: TextEdit can change the quotes and break the file.
 
 **Linux**
 - It runs while your session is open. If the computer was off or suspended at 17:30, it runs when you log in again.
-- The window has two steps: you edit the note and press **Continue**, then choose **Publish** or **Save for later**. Both keep your changes; **Later** in the first step keeps the draft as it was.
-- Without `zenity` or a desktop it can't ask, so it keeps the draft as pending. Confirm it with `/freshbooks-timesheet:confirm`.
+- The window uses GTK through the system Python (`python3-gi`, already installed on Ubuntu, Linux Mint and Fedora desktops).
+- Without GTK for Python, it uses `zenity` in two steps: you edit the General note and press **Continue**. Then a form shows the Meetings note (one line there), the Meetings hours and the General hours, and you choose **Publish** or **Save for later**. Both keep your changes to the note; **Later** in the first step keeps the draft as it was. `zenity` can't fill in the form's fields, so an empty field keeps the value in brackets.
+- Without either of them, or without a desktop, it can't ask, so it keeps the draft as pending. Confirm it with `/freshbooks-timesheet:confirm`.
 - If you change your desktop, or switch between X11 and Wayland, run the setup again.
 - Without systemd (containers, or WSL without systemd turned on), the setup suggests a cron line. The window can't open from cron, so confirm with `/freshbooks-timesheet:confirm`.
 
@@ -150,7 +157,7 @@ To open `config.env`: `nano ~/.config/timesheet/config.env` on macOS and Linux, 
 
 Known problems:
 - **macOS: the window doesn't open.** In System Settings → Privacy & Security → Automation, make sure the permission for *System Events* is not turned off.
-- **Linux: the window doesn't open and the log says the draft was kept as pending.** `zenity` is missing, or the daily run doesn't have your desktop session's variables. Run `/freshbooks-timesheet:setup` again from a terminal on your desktop.
+- **Linux: the window doesn't open and the log says the draft was kept as pending.** GTK for Python and `zenity` are both missing, or the daily run doesn't have your desktop session's variables. Run `/freshbooks-timesheet:setup` again from a terminal on your desktop.
 - **Install problems** (the commands don't show up, Python is not found, FreshBooks doesn't open): see [INSTALL.md](INSTALL.md#8-common-problems).
 
 ## Uninstall
@@ -232,7 +239,7 @@ Each plugin version lives in its own folder, so the daily task runs `run.py`, wh
 | System | Daily run | Confirmation window | Notifications |
 |---|---|---|---|
 | macOS | launchd agent `com.timesheet-automation` | AppleScript (`osascript`) | Notification Center |
-| Linux | systemd user timer `timesheet-automation.timer` | `zenity`; without it, the draft is kept as pending | `notify-send` |
+| Linux | systemd user timer `timesheet-automation.timer` | GTK (`python3-gi`), else `zenity`; without both, the draft is kept as pending | `notify-send` |
 | Windows | Task Scheduler task `timesheet-automation` | Windows Forms (PowerShell) | Windows notification |
 
 A diagram of the whole flow is in [docs/architecture.html](docs/architecture.html). The diagram at the top of this README is made from [docs/flow.html](docs/flow.html).
