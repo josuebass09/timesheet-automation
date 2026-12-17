@@ -4,6 +4,12 @@ All notable changes to Timesheet for FreshBooks are listed here. The format is b
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-17
+
+### Fixed
+
+- When a prompt starts with a wrapper tag, the day's digest now drops it also when the tag is in upper case or its end tag has spaces or attributes (`</tag >`). Before, such a wrapper could end up in the note. This closes the CodeQL alert `py/bad-tag-filter`.
+
 ## [1.5.0] - 2026-12-07
 
 ### Added
@@ -89,7 +95,8 @@ First release as a Claude Code plugin.
 - FreshBooks tokens kept in the macOS Keychain, in a DPAPI-encrypted file on Windows, or in a file only you can read on Linux.
 - Your files (settings, style examples, holidays) live outside the plugin, so updates never touch them.
 
-[Unreleased]: https://github.com/josuebass09/timesheet-automation/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/josuebass09/timesheet-automation/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/josuebass09/timesheet-automation/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/josuebass09/timesheet-automation/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/josuebass09/timesheet-automation/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/josuebass09/timesheet-automation/compare/v1.3.1...v1.4.0

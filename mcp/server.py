@@ -28,7 +28,7 @@ import timesheet
 import ts_config
 
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
-SERVER_INFO = {"name": "timesheet", "version": "1.5.0"}
+SERVER_INFO = {"name": "timesheet", "version": "1.5.1"}
 DATE_PROP = {"type": "string", "description": "Local date YYYY-MM-DD"}
 
 TOOLS = [
