@@ -121,6 +121,15 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(s["slash_commands"], ["review"])
         self.assertEqual(s["prompts"], ["PR 812"])
 
+    def test_other_wrappers_are_stripped_whatever_their_case_or_end_tag(self):
+        for wrapped in ("<task-notification>done</task-notification>",
+                        "<TASK-NOTIFICATION>done</TASK-NOTIFICATION>",
+                        "<task-notification>done</task-notification >",
+                        "<task-notification>line one\nline two</task-notification\t\n id=7>"):
+            with self.subTest(wrapped=wrapped):
+                self.assertIsNone(digest.clean_prompt(wrapped))
+        self.assertEqual(digest.clean_prompt("<Bash-Input>ls</Bash-Input > fix the build"), "fix the build")
+
 
 if __name__ == "__main__":
     unittest.main()

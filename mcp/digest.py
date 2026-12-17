@@ -108,7 +108,9 @@ def clean_prompt(text: str) -> str | None:
     text = re.sub(r"(?s)<local-command-(stdout|stderr)>.*?</local-command-\1>", "", text)
     text = re.sub(r"(?s)<command-(message|name)>.*?</command-\1>", "", text)
     text = re.sub(r"(?s)<command-args>(.*?)</command-args>", r"\1", text)
-    text = re.sub(r"(?s)<[a-z_-]+>.*?</[a-z_-]+>", "", text) if text.lstrip().startswith("<") else text
+    # Any other wrapper left at the start. Case-insensitive, and the end tag may carry spaces or
+    # attributes (</tag >), so a tag spelled differently is not left in the prompt (CodeQL py/bad-tag-filter).
+    text = re.sub(r"(?is)<[a-z_-]+>.*?</[a-z_-]+[^>]*>", "", text) if text.lstrip().startswith("<") else text
     text = " ".join(text.split())
     if not text or text.startswith("Caveat:") or text.startswith("[Request interrupted"):
         return None
