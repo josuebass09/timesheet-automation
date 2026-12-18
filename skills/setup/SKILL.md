@@ -6,11 +6,13 @@ disable-model-invocation: true
 
 # Timesheet setup
 
-This plugin only works in Claude Code. If the `timesheet_status` tool is not available, tell the user to run this command in Claude Code (on macOS, Linux or Windows).
+This plugin only works in Claude Code (on macOS, Linux or Windows). If you are not in Claude Code, tell the user to run this command there.
+
+If you are in Claude Code and the `timesheet_status` tool is not available, the plugin's server did not start. The usual cause is the `python_command` plugin option. On Windows, `python3` is usually only a shortcut to the Microsoft Store. Run `py --version` and `python --version` to see which one prints 3.9 or later. Ask the user to set that command in `/config` (Timesheet for FreshBooks → Python command), restart Claude Code and run this command again.
 
 Walk the user through these steps in order. Skip any step `timesheet_status` already reports as done.
 
-1. **Check the state.** Call `timesheet_status`. If the call fails because Python is not found, the `python_command` plugin option is wrong: on Windows it is usually `py` or `python`. Ask the user to change it in `/config` (Timesheet for FreshBooks → Python command), restart Claude Code and run this command again.
+1. **Check the state.** Call `timesheet_status`.
 
 2. **Local config and schedule.** Ask what the daily standup entry should be called (default "Daily Standup"). Then run:
 
@@ -18,7 +20,9 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
    "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/scripts/setup.py" --standup "<name>"
    ```
 
-   It creates the config folder (`~/.config/timesheet` on macOS and Linux, `%APPDATA%\timesheet` on Windows) with config.env, style.md and holidays.txt, writes the launcher `run.py`, and installs the daily schedule: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows. Running it again is safe. Report any line that starts with ✗, and any • warning about `zenity`, `notify-send` or the graphical session (Linux): explain how to fix it and offer to run the command again afterwards.
+   In PowerShell, put `& ` in front of the command, because PowerShell needs it to run a quoted path.
+
+   It creates the config folder (`~/.config/timesheet` on macOS and Linux, `%APPDATA%\timesheet` on Windows) with config.env, style.md and holidays.txt, writes the launcher `run.py`, and installs the daily schedule: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows. Running it again is safe. Report any line that starts with ✗, and any • warning about `zenity`, `notify-send` or the graphical session (Linux) or about the Microsoft Store Python (Windows): explain how to fix it and offer to run the command again afterwards.
 
 3. **Sign in to FreshBooks.** Tell the user a FreshBooks tab is about to open in their browser, where they sign in and press **Allow**. Call `timesheet_login`. If it returns "waiting", show the link in case no tab opened, wait until they say they finished and call it again. Never ask for passwords, codes or tokens in the chat.
 

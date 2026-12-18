@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import sys
 from datetime import date
@@ -54,6 +55,14 @@ def read_text(path: Path) -> str:
 
 def write_text(path: Path, text: str) -> None:
     Path(path).write_text(text, encoding="utf-8")
+
+
+def utf8_output() -> None:
+    """Print in UTF-8 everywhere. On Windows, output that isn't a console uses the ANSI code page,
+    which has no ✓ or →, so printing them would stop the program."""
+    for stream in (sys.stdout, sys.stderr):  # None under pythonw.exe
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
 
 def config_path() -> Path:
@@ -154,13 +163,15 @@ def _lock(fh, blocking: bool) -> bool:
         import msvcrt
 
         fh.seek(0)
-        try:
-            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
-            return True
-        except OSError:
-            if blocking:
-                raise
-            return False
+        while True:
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+                return True
+            except OSError as err:
+                if not blocking:
+                    return False
+                if err.errno != errno.EDEADLK:  # LK_LOCK gives up after 10 tries, one per second: go on
+                    raise
     import fcntl
 
     try:

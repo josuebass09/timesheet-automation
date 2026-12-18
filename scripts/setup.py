@@ -70,6 +70,15 @@ def linux_warnings() -> list:
     return warnings
 
 
+def windows_warnings() -> list:
+    """The Microsoft Store Python keeps what it writes to %APPDATA% in a folder of its own."""
+    if not ts_config.IS_WINDOWS or "windowsapps" not in sys.base_prefix.lower():
+        return []
+    return ["this is the Microsoft Store Python. It saves the config in a different folder than the guide "
+            "says. Install Python from python.org or with: winget install Python.Python.3.12. Then set the "
+            "plugin's Python command to py, restart Claude Code and run the setup again."]
+
+
 def setup(args) -> int:
     conf = ts_config.CONFIG_DIR
     if ts_config.IS_MACOS and protected_mac_folder(ROOT):
@@ -128,7 +137,7 @@ def setup(args) -> int:
         except Exception as err:
             say(f"✗ could not install the schedule: {err}")
 
-    for warning in linux_warnings():
+    for warning in linux_warnings() + windows_warnings():
         say(f"• {warning}")
 
     # PowerShell needs the call operator to run a quoted executable path.
@@ -156,6 +165,7 @@ def uninstall() -> int:
 
 
 def main(argv: list | None = None) -> int:
+    ts_config.utf8_output()
     ap = argparse.ArgumentParser(description="Timesheet setup")
     ap.add_argument("--standup", help="name of the daily standup entry")
     ap.add_argument("--no-schedule", action="store_true", help="do not install the daily schedule")
