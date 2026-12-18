@@ -4,6 +4,14 @@ All notable changes to Timesheet for FreshBooks are listed here. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `STANDUP_DAYS` in `config.env` sets the weekdays that have the Meetings entry, for example `Tue,Thu`. On the other days its minutes go to General, so the day's total stays the same. Empty, the default, means every workday, as before. The setup asks for the days, and `timesheet_status` shows them.
+
+### Changed
+
+- The confirmation window accepts `0` Meetings hours, which means no Meetings entry that day. The plugin remembers it, so the day counts as logged with only the General entry. Undo forgets it.
+
 ## [1.5.1] - 2026-12-17
 
 ### Fixed

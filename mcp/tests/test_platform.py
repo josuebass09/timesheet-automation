@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from unittest import mock
 
@@ -17,6 +18,32 @@ import scheduler  # noqa: E402
 import ts_config  # noqa: E402
 
 CFG = dict(ts_config.DEFAULTS, STANDUP_NOTE="Acme Standup", CONFIRM_TIMEOUT="60")
+TUE, WED = date(2026, 12, 1), date(2026, 12, 2)
+
+
+class StandupDaysTest(unittest.TestCase):
+    def test_parse_and_format(self):
+        for text in ("Tue,Thu", "thu, TUE", "Tuesday;Thursday", "tues thurs", "Tue,Thu,Tue"):
+            days = ts_config.parse_standup_days(text)
+            self.assertEqual((days, ts_config.format_standup_days(days)), ((1, 3), "Tue,Thu"), text)
+        for text in ("", None, " , "):
+            self.assertEqual(ts_config.parse_standup_days(text), (), text)
+
+    def test_a_name_that_is_not_a_workday_is_an_error(self):
+        for text, part in (("Teu,Thu", "Teu"), ("T", "T"), ("2", "2"), ("Tue,Sat", "Sat"), ("Tue-Thu", "Tue-Thu")):
+            with self.assertRaisesRegex(ts_config.ConfigError, f"STANDUP_DAYS has '{part}'"):
+                ts_config.parse_standup_days(text)
+
+    def test_other_days_give_the_meeting_minutes_to_general(self):
+        cfg = dict(CFG, STANDUP_DAYS="Tue,Thu", STANDUP_MINUTES="60", GENERAL_MINUTES="420")
+        self.assertEqual((ts_config.day_minutes(cfg, TUE), ts_config.day_minutes(cfg, WED)), ((60, 420), (0, 480)))
+        week = [sum(ts_config.day_minutes(cfg, date(2026, 11, 30) + timedelta(days=d))) * 60
+                for d in range(5)]
+        self.assertEqual(week, [ts_config.expected_seconds(cfg)] * 5)
+
+    def test_empty_means_every_day_as_before(self):
+        for day in (TUE, WED, date(2026, 12, 5)):
+            self.assertEqual(ts_config.day_minutes(CFG, day), (30, 450))
 
 
 class LockTest(unittest.TestCase):
@@ -76,9 +103,24 @@ class ConfirmParseTest(unittest.TestCase):
                          "Ticket Work\n- PROJ-1: fix\n\nOthers\n- docs")
 
     def test_default_fields_come_from_config(self):
-        self.assertEqual(confirm.default_fields(CFG), FIELDS)
+        self.assertEqual(confirm.default_fields(CFG, WED), FIELDS)
         other = dict(CFG, STANDUP_MINUTES="60", GENERAL_MINUTES="405")
-        self.assertEqual(confirm.default_fields(other)["general_hours"], "6.75")
+        self.assertEqual(confirm.default_fields(other, WED)["general_hours"], "6.75")
+
+    def test_default_fields_on_a_day_without_the_meeting(self):
+        cfg = dict(CFG, STANDUP_DAYS="Tue,Thu")
+        self.assertEqual(confirm.default_fields(cfg, TUE), FIELDS)
+        self.assertEqual(confirm.default_fields(cfg, WED), dict(FIELDS, meeting_hours="0", general_hours="8"))
+
+    def test_zero_meetings_hours_means_no_meeting(self):
+        for text in ("0", "0.0", "0 h", "0,0"):
+            times = confirm.read_times(dict(FIELDS, meeting_hours=text))
+            self.assertEqual((times["meeting_minutes"], times["general_minutes"]), (0, 450), text)
+        # Without a meeting its note doesn't matter.
+        self.assertEqual(confirm.read_times(dict(FIELDS, meeting_note="", meeting_hours="0"))["meeting_minutes"], 0)
+        for text in ("", "-1", "25", "nan", "abc"):
+            with self.assertRaisesRegex(ValueError, "Meetings hours must be .* or 0 for no Meetings entry"):
+                confirm.read_times(dict(FIELDS, meeting_hours=text))
 
     def test_read_times_accepts_hours_like_1_and_1_5(self):
         for text, minutes in (("1", 60), ("1.5", 90), ("1,5", 90), (" 2 h", 120), ("0.25", 15), ("24", 1440)):
@@ -121,6 +163,14 @@ class ConfirmParseTest(unittest.TestCase):
         self.assertEqual(calls[0], ("note", FIELDS, ""))
         self.assertEqual(calls[1][:2], ("edited", dict(FIELDS, meeting_hours="1,5x")))  # the user's values come back
         self.assertIn("Meetings hours must be", calls[1][2])
+
+    def test_ask_opens_with_the_hours_of_that_day(self):
+        dialog = mock.Mock(side_effect=lambda day, note, fields, secs, error: ("publish", note, fields))
+        with mock.patch.object(confirm, "_dialog", return_value=dialog), \
+                mock.patch.dict(os.environ, {"TIMESHEET_CONFIRM": ""}):
+            times = confirm.ask("2026-12-02", "note", dict(CFG, STANDUP_DAYS="Tue,Thu"))[2]
+        self.assertEqual((times["meeting_minutes"], times["general_minutes"]), (0, 480))
+        self.assertEqual(dialog.call_count, 1)
 
     def test_ask_ignores_the_hours_on_later_and_skip(self):
         for action in ("later", "skip"):

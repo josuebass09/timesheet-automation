@@ -28,6 +28,7 @@ DEFAULTS = {
     "STANDUP_NOTE": "Daily Standup",
     "STANDUP_MINUTES": "30",
     "GENERAL_MINUTES": "450",
+    "STANDUP_DAYS": "",  # weekdays with the meeting, e.g. "Tue,Thu"; empty = every workday
     "DAY_START": "09:00",
     "SCHEDULE_TIME": "17:30",
     "FB_REDIRECT_URI": "https://localhost/callback",
@@ -46,6 +47,10 @@ DEFAULTS = {
 }
 ENV_PREFIXES = ("FB_", "STANDUP_", "GENERAL_", "DAY_", "SCHEDULE_", "TIMESHEET_", "CLAUDE_", "BACKFILL_",
                 "CONFIRM_")
+
+
+class ConfigError(RuntimeError):
+    """A value in config.env that can't be used. The message says what to fix."""
 
 
 def read_text(path: Path) -> str:
@@ -141,6 +146,39 @@ def holidays(cfg: dict) -> set:
 
 def is_workday(day: date, cfg: dict) -> bool:
     return day.isoweekday() <= 5 and day not in holidays(cfg)
+
+
+WORKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday")
+
+
+def parse_standup_days(text: str | None) -> tuple:
+    """'Tue,Thu' -> (1, 3), numbered like date.weekday(). Empty -> (), which means every workday."""
+    days = set()
+    for part in str(text or "").replace(",", " ").replace(";", " ").split():
+        found = [i for i, name in enumerate(WORKDAYS) if len(part) >= 3 and name.startswith(part.lower())]
+        if not found:
+            raise ConfigError(f"STANDUP_DAYS has '{part}', which is not a workday. Use names such as Tue,Thu "
+                              "(Monday to Friday), or leave it empty for every workday.")
+        days.update(found)
+    return tuple(sorted(days))
+
+
+def format_standup_days(days: tuple) -> str:
+    """(1, 3) -> 'Tue,Thu'."""
+    return ",".join(WORKDAYS[i][:3].title() for i in days)
+
+
+def day_minutes(cfg: dict, day: date) -> tuple:
+    """config.env's (Meetings, General) minutes for `day`.
+
+    On a day outside STANDUP_DAYS there is no meeting and its minutes go to General, so every
+    workday adds up to the same total.
+    """
+    meeting, general = int(cfg["STANDUP_MINUTES"]), int(cfg["GENERAL_MINUTES"])
+    days = parse_standup_days(cfg.get("STANDUP_DAYS"))
+    if days and day.weekday() not in days:
+        return 0, meeting + general
+    return meeting, general
 
 
 def expected_seconds(cfg: dict) -> int:

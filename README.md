@@ -23,7 +23,7 @@ It works only in **Claude Code** (the terminal, the IDE extensions or the Code t
 1. It reads your Claude Code sessions for the day, and Claude writes a summary.
 2. It opens a window with the summary, which you can edit, and the length of each entry.
 3. If you press **Publish**, it creates two entries in FreshBooks:
-   - **Standup**: the daily meeting, 30 min. You choose the name, for example "Acme Standup".
+   - **Standup**: the daily meeting, 30 min. You choose the name, for example "Acme Standup", and the weekdays if it isn't every day.
    - **General**: the summary of the day, 7.5 h, in sections and in the style of your examples:
 
 ```
@@ -69,14 +69,14 @@ Monday to Friday at 17:30, a window opens with the day's two entries:
 - **Meetings**: the standup entry's note, which can take several lines, and its hours.
 - **General**: its hours and the day's note.
 
-The hours start at `STANDUP_MINUTES` and `GENERAL_MINUTES` and take values such as `1` or `1.5` (`1,5` works too); together they can't pass 24. A value that isn't valid opens the window again with your changes and what to fix. You can edit everything and choose:
-- **Publish**: creates the two entries in FreshBooks, with the note and hours in the window.
+The hours start at `STANDUP_MINUTES` and `GENERAL_MINUTES` and take values such as `1` or `1.5` (`1,5` works too); together they can't pass 24. On a day outside `STANDUP_DAYS`, Meetings starts at `0` and General has all the hours. With `0` Meetings hours, only the General entry is created; you can type `0` on any day the meeting didn't happen. A value that isn't valid opens the window again with your changes and what to fix. You can edit everything and choose:
+- **Publish**: creates the entries in FreshBooks, with the notes and hours in the window.
 - **Later**: keeps the draft, with your changes to the note, and the window opens your version next time. The Meetings note and the hours start again from `config.env`. If you don't answer before `CONFIRM_TIMEOUT`, the draft is also kept. Claude Code reminds you about pending drafts.
 - **Skip**: that day is not logged, and you won't be asked again.
 
 If you posted by mistake, undo it with `/freshbooks-timesheet:undo DATE`.
 
-Changing the hours for a day doesn't change `config.env`. If a day has fewer hours than `STANDUP_MINUTES` + `GENERAL_MINUTES`, `/freshbooks-timesheet:hours` shows it as partial. When you rename the Meetings entry for a day, the plugin remembers that name for that day, so it doesn't add a second Meetings entry later.
+Changing the hours for a day doesn't change `config.env`. If a day has fewer hours than `STANDUP_MINUTES` + `GENERAL_MINUTES`, `/freshbooks-timesheet:hours` shows it as partial. When you rename the Meetings entry for a day, the plugin remembers that name for that day, so it doesn't add a second Meetings entry later. It also remembers the days you posted without one, so it doesn't offer them again.
 
 **Edit the note and the plugin learns.** Besides editing in the window, you can ask Claude with `/freshbooks-timesheet:edit [DATE]`: describe the changes ("add the client call", "make it shorter") or paste your own version, and it is saved as a draft without posting. Each time you post a note with changes, the plugin saves the version it wrote and the one you posted. The latest ones are used as examples for the next notes, so over time they sound more like you.
 
@@ -149,6 +149,7 @@ In that folder:
 |---|---|---|
 | `STANDUP_NOTE` | `Daily Standup` | Note of the standup entry |
 | `STANDUP_MINUTES` / `GENERAL_MINUTES` | `30` / `450` | Length of each entry, in minutes |
+| `STANDUP_DAYS` | empty | Weekdays with the standup, for example `Tue,Thu`; empty means every workday. On the other days its minutes go to General |
 | `DAY_START` | `09:00` | Start time of the entries |
 | `SCHEDULE_TIME` | `17:30` | Time of the daily run; run `/freshbooks-timesheet:setup` again after changing it |
 | `TIMESHEET_LANG` | `English` | Language of the note |

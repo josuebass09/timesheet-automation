@@ -64,7 +64,7 @@ TOOLS = [
     {
         "name": "timesheet_status",
         "description": "Setup and state check: whether FreshBooks is authorized, which config values are "
-                       "missing, the standup name and durations, and pending drafts. Call this first when "
+                       "missing, the standup name, days and durations, and pending drafts. Call this first when "
                        "something fails or before the first submission.",
         "inputSchema": {"type": "object", "properties": {}},
     },
@@ -86,7 +86,8 @@ TOOLS = [
     },
     {
         "name": "timesheet_submit",
-        "description": "Submit the standup + General entries for a day. Opens a confirmation dialog where the "
+        "description": "Submit the standup + General entries for a day (only General on a day without the "
+                       "standup). Opens a confirmation dialog where the "
                        "user can edit the note, the standup's note and both entries' hours; posts only if they "
                        "press Publish. Returns whether it was published, left pending (Later) or skipped.",
         "inputSchema": {"type": "object", "properties": {
@@ -206,8 +207,14 @@ class Server:
         if missing:
             steps.append("Choose the business, project and services: call timesheet_discover, ask the user, "
                          "then timesheet_configure")
+        standup_days, days_ok = cfg.get("STANDUP_DAYS") or "", True
+        try:
+            standup_days = ts_config.format_standup_days(ts_config.parse_standup_days(standup_days))
+        except ts_config.ConfigError as err:
+            days_ok = False
+            steps.append(f"Fix {ts_config.config_path()}: {err}")
         return {
-            "ready": authorized and not missing,
+            "ready": authorized and not missing and days_ok,
             "setup_done": setup_done,
             "schedule_installed": scheduled,
             "platform": sys.platform,
@@ -216,6 +223,7 @@ class Server:
             "config_file": str(ts_config.config_path()),
             "standup_note": cfg["STANDUP_NOTE"],
             "standup_minutes": int(cfg["STANDUP_MINUTES"]),
+            "standup_days": standup_days or "every workday",
             "general_minutes": int(cfg["GENERAL_MINUTES"]),
             "day_start": cfg["DAY_START"],
             "note_language": cfg.get("TIMESHEET_LANG") or "English",
