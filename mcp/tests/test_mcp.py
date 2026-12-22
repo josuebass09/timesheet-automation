@@ -116,6 +116,14 @@ class ServerExtrasTest(FlowBase):
         self.assertFalse(st["setup_done"])
         self.assertNotIn("sec", json.dumps(st).replace("seconds", ""))
 
+    def test_status_shows_the_standup_days_and_explains_a_wrong_one(self):
+        for value, shown in (("", "every workday"), ("thursday,tue", "Tue,Thu")):
+            st = mcp_server.Server(dict(self.cfg, STANDUP_DAYS=value), self.flow()).status()
+            self.assertEqual((st["standup_days"], st["ready"]), (shown, True))
+        st = mcp_server.Server(dict(self.cfg, STANDUP_DAYS="Teu"), self.flow()).status()
+        self.assertEqual((st["standup_days"], st["ready"]), ("Teu", False))
+        self.assertIn("STANDUP_DAYS has 'Teu'", st["next_steps"][-1])
+
     def test_digest_tool(self):
         projects = Path(self.tmp.name) / "projects" / "-work"
         projects.mkdir(parents=True)

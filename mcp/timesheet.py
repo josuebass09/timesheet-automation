@@ -211,7 +211,8 @@ class Flow:
         if mode == "ask" and is_skipped(day):
             (pending_dir() / f"{day}.skip").unlink()
             self.log(f"{day}: asked for again; the earlier Skip no longer applies")
-        if mode in ("run", "confirm", "ask") and fb.day_complete(self.existing(day), fb.meeting_notes(self.cfg, day)):
+        if mode in ("run", "confirm", "ask") and fb.day_complete(
+                self.existing(day), fb.meeting_notes(self.cfg, day), fb.needs_meeting(self.cfg, day)):
             clear_pending(day)
             self.log(f"{day}: already logged, skip")
             return "complete"

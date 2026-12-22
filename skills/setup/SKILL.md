@@ -12,11 +12,13 @@ Walk the user through these steps in order. Skip any step `timesheet_status` alr
 
 1. **Check the state.** Call `timesheet_status`. If the call fails because Python is not found, the `python_command` plugin option is wrong: on Windows it is usually `py` or `python`. Ask the user to change it in `/config` (Timesheet for FreshBooks → Python command), restart Claude Code and run this command again.
 
-2. **Local config and schedule.** Ask what the daily standup entry should be called (default "Daily Standup"). Then run:
+2. **Local config and schedule.** Ask what the daily standup entry should be called (default "Daily Standup") and on which weekdays the team has it (default every workday). Then run:
 
    ```bash
    "${user_config.python_command}" "${CLAUDE_PLUGIN_ROOT}/scripts/setup.py" --standup "<name>"
    ```
+
+   If the standup is only on some weekdays, add them, for example `--standup-days "Tue,Thu"`. The other days get one General entry with all the hours.
 
    It creates the config folder (`~/.config/timesheet` on macOS and Linux, `%APPDATA%\timesheet` on Windows) with config.env, style.md and holidays.txt, writes the launcher `run.py`, and installs the daily schedule: launchd on macOS, a systemd user timer on Linux, Task Scheduler on Windows. Running it again is safe. Report any line that starts with ✗, and any • warning about `zenity`, `notify-send` or the graphical session (Linux): explain how to fix it and offer to run the command again afterwards.
 

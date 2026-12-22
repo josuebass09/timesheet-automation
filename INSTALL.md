@@ -32,7 +32,7 @@ Have this FreshBooks information ready; the setup asks you to pick it from a lis
 - The **business** and the **project** where you log hours.
 - The **service** for the daily meeting, for example *Meetings*.
 - The **service** for the day's work, for example *General*.
-- The name you want for the standup entry, for example *Acme Standup*.
+- The name you want for the standup entry, for example *Acme Standup*, and the weekdays your team has it.
 
 If you don't know which ones to use, ask the person who manages FreshBooks on your team.
 
@@ -106,7 +106,7 @@ On Linux, run it from a terminal on your desktop, not over SSH: the daily run sa
 
 The setup has three parts. You can run it again at any time; it skips what is already done.
 
-**Local config.** It asks for the name of the standup entry. Then it creates the config folder and installs the daily run:
+**Local config.** It asks for the name of the standup entry and its weekdays. Then it creates the config folder and installs the daily run:
 
 | System | Config folder | Daily run |
 |---|---|---|
@@ -137,7 +137,7 @@ In Claude Code:
 ```
 
 Claude writes today's note and opens it in a system window. To test without posting, press **Later**. The buttons are:
-- **Publish**: creates the two entries in FreshBooks, the standup (30 min) and the day's work (7.5 h). You can change the standup's note and both lengths in the window, in hours such as 1 or 1.5.
+- **Publish**: creates the two entries in FreshBooks, the standup (30 min) and the day's work (7.5 h). You can change the standup's note and both lengths in the window, in hours such as 1 or 1.5. If the day had no standup, type 0 in its hours.
 - **Later**: saves the draft, with your changes, without posting. Pick it up again with `/freshbooks-timesheet:confirm`.
 - **Skip**: that day is not logged.
 

@@ -77,6 +77,31 @@ class FlowTest(FlowBase):
         self.api.existing = [{"note": "Sprint planning"}, {"note": NOTE}]
         self.assertEqual(self.flow().process_day(WED, "run"), "complete")
 
+    def test_zero_meetings_hours_on_a_meeting_day_are_not_offered_again(self):
+        self.answers = [("publish", NOTE, {"meeting_note": STANDUP, "meeting_minutes": 0, "general_minutes": 480})]
+        self.assertEqual(self.flow().process_day(WED, "run"), "publish")
+        self.assertEqual([(p["note"], p["duration"]) for p in self.posts()], [(NOTE, 28800)])
+        self.api.existing = [{"note": NOTE}]
+        self.assertEqual(self.flow().process_day(WED, "run"), "complete")
+
+    def test_standup_days(self):
+        self.cfg["STANDUP_DAYS"] = "Tue,Thu"
+        self.answers = [("publish", NOTE)]
+        self.assertEqual(self.flow().process_day(WED, "run"), "publish")
+        self.assertEqual([(p["note"], p["duration"]) for p in self.posts()], [(NOTE, 28800)])
+        # A day logged by hand with only General is complete on Wednesday but not on Thursday.
+        self.api.existing = [{"note": "logged by hand"}]
+        self.assertEqual(self.flow().process_day(date(2026, 12, 9), "run"), "complete")
+        self.answers = [("publish", NOTE)]
+        self.assertEqual(self.flow().process_day(date(2026, 12, 3), "run"), "publish")
+        self.assertEqual(self.posts()[-1]["note"], STANDUP)
+
+    def test_wrong_standup_days_stop_before_drafting(self):
+        self.cfg["STANDUP_DAYS"] = "Teu"
+        with self.assertRaisesRegex(ts_config.ConfigError, "'Teu'"):
+            self.flow().process_day(WED, "run")
+        self.assertEqual((self.generated, self.asked, self.posts()), ([], [], []))
+
     def test_later_keeps_pending_and_reuses_it_without_regenerating(self):
         self.answers = [("later", NOTE + "\nResearch: x"), ("publish", NOTE + "\nResearch: x")]
         flow = self.flow()

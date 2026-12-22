@@ -45,7 +45,7 @@ In Claude Code, the `/mcp__timesheet__daily_note` prompt runs the whole flow: it
 | `timesheet_login` | Opens FreshBooks in the browser to sign in; tokens go to the system store, never to the chat |
 | `timesheet_discover` | Businesses, projects and services of the account |
 | `timesheet_configure` | Saves the chosen business, project and services (checks them against the account) |
-| `timesheet_status` | Checks the install: FreshBooks sign-in, missing ids, standup name, pending drafts and next steps |
+| `timesheet_status` | Checks the install: FreshBooks sign-in, missing ids, standup name and days, pending drafts and next steps |
 | `timesheet_draft_window` | Writes a day's note like the daily run does and opens it in the confirmation window |
 | `timesheet_digest` | Summary of a day's Claude Code sessions, with the instructions to write the note |
 | `timesheet_submit` | Opens the confirmation window with the editable note, the standup's note and both lengths in hours; posts the standup and General only on Publish |

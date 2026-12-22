@@ -8,8 +8,9 @@ Subcommands:
     list   [--date D]          List your time entries for a local date
     hours  [--from D] [--to D] Hours per day with missing / partial workdays (default: this week)
     post   [--date D] (--note TEXT | --note-file PATH) [--dry-run]
-                               Create the standup (STANDUP_NOTE) + "General" entries (idempotent, no prompt;
-                               the daily flow in timesheet.py asks for confirmation first)
+                               Create the standup (STANDUP_NOTE, on STANDUP_DAYS) + "General" entries
+                               (idempotent, no prompt; the daily flow in timesheet.py asks for
+                               confirmation first)
     undo   [--date D]          Delete the entries this tool created for that date
 
 Config: KEY=VALUE file at $TIMESHEET_CONFIG or ~/.config/timesheet/config.env
@@ -51,6 +52,7 @@ KEYCHAIN_ACCOUNT = "oauth"
 CONFIG_DIR = ts_config.CONFIG_DIR
 STATE_FILE = CONFIG_DIR / "state.json"
 MEETING_NOTES = "meeting_notes"  # state.json key: {day: Meetings note chosen in the window}
+NO_MEETING = "no_meeting"  # state.json key: [days posted without a Meetings entry]
 LOCK_FILE = CONFIG_DIR / "token.lock"
 TOKEN_FILE = CONFIG_DIR / "tokens.json"
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -331,18 +333,19 @@ def local_date(started_at: str) -> date | None:
         return None
 
 
-def day_times(cfg: dict, times: dict | None = None) -> dict:
-    """The Meetings note and both lengths: what the user chose in the window, else config.env's."""
-    out = {"meeting_note": cfg["STANDUP_NOTE"], "meeting_minutes": int(cfg["STANDUP_MINUTES"]),
-           "general_minutes": int(cfg["GENERAL_MINUTES"])}
+def day_times(cfg: dict, day: date, times: dict | None = None) -> dict:
+    """The Meetings note and both lengths: what the user chose in the window, else config.env's for `day`."""
+    meeting, general = ts_config.day_minutes(cfg, day)
+    out = {"meeting_note": cfg["STANDUP_NOTE"], "meeting_minutes": meeting, "general_minutes": general}
     out.update({k: v for k, v in (times or {}).items() if k in out and v not in (None, "")})
     return out
 
 
 def build_entries(cfg: dict, day: date, note: str, times: dict | None = None) -> list:
+    """The day's Meetings and General entries, or only General when the meeting has no minutes."""
     hh, mm = (int(x) for x in cfg["DAY_START"].split(":"))
     start = datetime.combine(day, datetime.min.time()).replace(hour=hh, minute=mm).astimezone()
-    chosen = day_times(cfg, times)
+    chosen = day_times(cfg, day, times)
     standup_s = int(chosen["meeting_minutes"]) * 60
     general_s = int(chosen["general_minutes"]) * 60
     common = {"is_logged": True}
@@ -358,7 +361,7 @@ def build_entries(cfg: dict, day: date, note: str, times: dict | None = None) ->
         standup["service_id"] = int(cfg["FB_SERVICE_MEETING_ID"])
     if cfg.get("FB_SERVICE_GENERAL_ID"):
         general["service_id"] = int(cfg["FB_SERVICE_GENERAL_ID"])
-    return [standup, general]
+    return [standup, general] if standup_s else [general]
 
 
 def _mark(note) -> str:
@@ -395,10 +398,16 @@ def pending_entries(planned: list, existing: list, standup_notes) -> list:
     return out
 
 
-def day_complete(existing: list, standup_notes) -> bool:
+def needs_meeting(cfg: dict, day: date) -> bool:
+    """Whether `day` needs a Meetings entry: not outside STANDUP_DAYS, nor after posting it without one."""
+    return ts_config.day_minutes(cfg, day)[0] > 0 and day.isoformat() not in load_state().get(NO_MEETING, [])
+
+
+def day_complete(existing: list, standup_notes, meeting: bool = True) -> bool:
+    """Whether the day has all its entries. meeting: what needs_meeting() says for that day."""
     marks = _note_set(standup_notes)
     notes = [_mark(e.get("note")) for e in existing]
-    return any(n in marks for n in notes) and any(n not in marks for n in notes)
+    return any(n not in marks for n in notes) and (not meeting or any(n in marks for n in notes))
 
 
 def load_state() -> dict:
@@ -410,6 +419,14 @@ def save_state(state: dict) -> None:
     ts_config.write_text(STATE_FILE, json.dumps(state, indent=1))
 
 
+def _set_no_meeting(state: dict, day: date, no_meeting: bool) -> None:
+    days = set(state.pop(NO_MEETING, [])) - {day.isoformat()}
+    if no_meeting:
+        days.add(day.isoformat())
+    if days:
+        state[NO_MEETING] = sorted(days)
+
+
 def post_day(cfg: dict, client: Client, day: date, note: str, times: dict | None = None) -> dict:
     """Create the missing entries for `day`. Callers are responsible for user confirmation.
 
@@ -419,15 +436,17 @@ def post_day(cfg: dict, client: Client, day: date, note: str, times: dict | None
         raise FreshBooksError("empty note")
     require(cfg, "FB_BUSINESS_ID", "FB_SERVICE_MEETING_ID", "FB_SERVICE_GENERAL_ID")
     planned = build_entries(cfg, day, note, times)
-    meeting_note = planned[0]["note"]
+    meeting_note = day_times(cfg, day, times)["meeting_note"]
     existing = client.entries(cfg["FB_BUSINESS_ID"], cfg.get("FB_IDENTITY_ID", ""), day)
     todo = pending_entries(planned, existing, meeting_notes(cfg, day) | {meeting_note})
     created = []
     state = load_state()
+    # Both are saved before posting, so later runs recognize the day's Meetings entry and don't add
+    # another, or know that the day has none.
+    _set_no_meeting(state, day, all(e["kind"] != "standup" for e in planned))
     if _mark(meeting_note) != _mark(cfg["STANDUP_NOTE"]) and any(e["kind"] == "standup" for e in todo):
-        # Saved before posting, so later runs recognize this Meetings entry and don't add another.
         state.setdefault(MEETING_NOTES, {})[day.isoformat()] = meeting_note
-        save_state(state)
+    save_state(state)
     for entry in todo:
         payload = {k: v for k, v in entry.items() if k != "kind"}
         res = client.create_entry(cfg["FB_BUSINESS_ID"], payload)
@@ -449,6 +468,7 @@ def undo_day(cfg: dict, client: Client, day: date) -> list:
     chosen.pop(day.isoformat(), None)
     if not chosen:
         state.pop(MEETING_NOTES, None)
+    _set_no_meeting(state, day, False)
     save_state(state)
     return ids
 
@@ -669,7 +689,7 @@ def main(argv: list | None = None) -> int:
                 "post": cmd_post, "undo": cmd_undo}
     try:
         return handlers[args.cmd](cfg, Client(cfg), args)
-    except FreshBooksError as err:
+    except (FreshBooksError, ts_config.ConfigError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 1
 

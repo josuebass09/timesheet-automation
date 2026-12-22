@@ -120,7 +120,23 @@ class BuildEntriesTest(unittest.TestCase):
         start = datetime.fromisoformat(standup["started_at"].replace("Z", "+00:00"))
         self.assertEqual(datetime.fromisoformat(general["started_at"].replace("Z", "+00:00")) - start,
                          timedelta(minutes=90))  # General starts when the longer Meetings entry ends
-        self.assertEqual(fb.day_times(CFG, None), fb.day_times(CFG, {"meeting_note": ""}))
+        day = date(2026, 12, 1)
+        self.assertEqual(fb.day_times(CFG, day), fb.day_times(CFG, day, {"meeting_note": ""}))
+
+    def test_a_day_without_the_meeting_has_only_general(self):
+        cfg = dict(CFG, STANDUP_DAYS="Tue,Thu", STANDUP_MINUTES="60", GENERAL_MINUTES="420")
+        tue, wed = date(2026, 12, 1), date(2026, 12, 2)
+        self.assertEqual([(e["kind"], e["duration"]) for e in fb.build_entries(cfg, tue, "note")],
+                         [("standup", 3600), ("general", 25200)])
+        general, = fb.build_entries(cfg, wed, "note")
+        self.assertEqual((general["kind"], general["duration"], general["service_id"]), ("general", 28800, 20))
+        local_nine = datetime(2026, 12, 2, 9, 0).astimezone().astimezone(timezone.utc)
+        self.assertEqual(general["started_at"], local_nine.strftime("%Y-%m-%dT%H:%M:%S.000Z"))  # from DAY_START
+        # The window wins over the setting, both ways.
+        times = {"meeting_note": "Retro", "meeting_minutes": 30, "general_minutes": 450}
+        self.assertEqual([e["duration"] for e in fb.build_entries(cfg, wed, "note", times)], [1800, 27000])
+        times = {"meeting_note": STANDUP, "meeting_minutes": 0, "general_minutes": 480}
+        self.assertEqual([e["duration"] for e in fb.build_entries(cfg, tue, "note", times)], [28800])
 
     def test_a_set_of_meeting_notes_marks_the_meetings_entry(self):
         planned = fb.build_entries(CFG, date(2026, 12, 1), "note")
@@ -130,6 +146,12 @@ class BuildEntriesTest(unittest.TestCase):
         self.assertTrue(fb.day_complete([{"note": "Sprint planning"}, {"note": "work"}], marks))
         self.assertFalse(fb.day_complete([{"note": "Sprint planning"}, {"note": "work"}], STANDUP))
         self.assertFalse(fb.day_complete([{"note": "Sprint planning"}], marks))
+
+    def test_a_day_without_the_meeting_is_complete_with_general(self):
+        self.assertTrue(fb.day_complete([{"note": "work"}], STANDUP, meeting=False))
+        self.assertFalse(fb.day_complete([{"note": "work"}], STANDUP, meeting=True))
+        self.assertFalse(fb.day_complete([], STANDUP, meeting=False))
+        self.assertFalse(fb.day_complete([{"note": STANDUP}], STANDUP, meeting=False))
 
 
 class ClientTest(BaseTest):
@@ -218,6 +240,33 @@ class CommandsTest(BaseTest):
         fb.post_day(CFG, client, date(2026, 12, 1), "Reviewed #12.",
                     {"meeting_note": STANDUP, "meeting_minutes": 60, "general_minutes": 420})
         self.assertNotIn(fb.MEETING_NOTES, fb.load_state())
+
+    def test_zero_meetings_hours_are_remembered_for_the_day_and_undone(self):
+        day, other = date(2026, 12, 1), date(2026, 12, 3)
+        none = {"meeting_note": STANDUP, "meeting_minutes": 0, "general_minutes": 480}
+        client = fb.Client(CFG, MemoryStore(tokens()), opener=FakeAPI())
+        self.assertTrue(fb.needs_meeting(CFG, day))
+        for d in (day, other):
+            self.assertEqual([c["kind"] for c in fb.post_day(CFG, client, d, "Work.", none)["created"]], ["general"])
+        self.assertEqual((fb.needs_meeting(CFG, day), fb.needs_meeting(CFG, other)), (False, False))
+        fb.undo_day(CFG, client, day)
+        self.assertEqual((fb.needs_meeting(CFG, day), fb.needs_meeting(CFG, other)), (True, False))
+        # Posting the meeting after all forgets it too.
+        fb.post_day(CFG, client, other, "Work.", dict(none, meeting_minutes=30))
+        self.assertTrue(fb.needs_meeting(CFG, other))
+        self.assertNotIn(fb.NO_MEETING, fb.load_state())
+
+    def test_a_failed_post_without_a_meeting_is_offered_again(self):
+        class Down(FakeAPI):
+            def __call__(self, req, timeout=None):
+                if req.get_method() == "POST" and "time_entries" in req.full_url:
+                    raise urllib.error.HTTPError(req.full_url, 500, "down", {}, io.BytesIO(b"down"))
+                return super().__call__(req, timeout)
+        day = date(2026, 12, 1)
+        client = fb.Client(CFG, MemoryStore(tokens()), opener=Down())
+        with self.assertRaises(fb.FreshBooksError):
+            fb.post_day(CFG, client, day, "Work.", {"meeting_minutes": 0, "general_minutes": 480})
+        self.assertFalse(fb.day_complete([], fb.meeting_notes(CFG, day), fb.needs_meeting(CFG, day)))
 
     def test_post_skips_when_already_logged(self):
         api = FakeAPI(existing=[{"note": STANDUP}, {"note": "General work"}])

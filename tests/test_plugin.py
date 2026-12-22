@@ -81,6 +81,13 @@ class SetupScriptTest(unittest.TestCase):
             self.assertEqual(self.run_setup(env=env).returncode, 0)
             self.assertIn("FB_BUSINESS_ID=42", (conf / "config.env").read_text(encoding="utf-8"))
 
+            for value, line in (("thursday, tue", "STANDUP_DAYS=Tue,Thu"), ("", "STANDUP_DAYS=")):
+                self.assertEqual(self.run_setup("--standup-days", value, env=env).returncode, 0)
+                self.assertIn(line, (conf / "config.env").read_text(encoding="utf-8").splitlines())
+            res = self.run_setup("--standup-days", "Teu", env=env)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("STANDUP_DAYS has 'Teu'", res.stdout)
+
             bare = dict(env, PATH=tmp)  # no zenity, notify-send or claude; no desktop session, so no GTK window
             for key in ("DISPLAY", "WAYLAND_DISPLAY"):
                 bare.pop(key, None)

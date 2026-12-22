@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-time setup for the daily timesheet (macOS, Linux, Windows). Safe to run again.
 
-    <python> scripts/setup.py [--standup NAME] [--no-schedule] [--with-mcp]
+    <python> scripts/setup.py [--standup NAME] [--standup-days DAYS] [--no-schedule] [--with-mcp]
     <python> scripts/setup.py --uninstall
 
 Creates the config directory (config.env, style.md, holidays.txt), the stable
@@ -77,6 +77,14 @@ def setup(args) -> int:
             "jobs from reading those folders.")
         return 1
 
+    standup_days = None
+    if args.standup_days is not None:
+        try:
+            standup_days = ts_config.format_standup_days(ts_config.parse_standup_days(args.standup_days))
+        except ts_config.ConfigError as err:
+            say(f"✗ {err}")
+            return 1
+
     conf.mkdir(parents=True, exist_ok=True)
     if not ts_config.IS_WINDOWS:
         conf.chmod(0o700)
@@ -99,6 +107,9 @@ def setup(args) -> int:
     if standup:
         set_config_value(config, "STANDUP_NOTE", standup)
         say(f"✓ standup entry name: {standup}")
+    if standup_days is not None:
+        set_config_value(config, "STANDUP_DAYS", standup_days)
+        say(f"✓ standup days: {standup_days or 'every workday'}")
 
     for src, dst in ((ROOT / "mcp" / "style.example.md", conf / "style.md"),
                      (ROOT / "holidays.txt", conf / "holidays.txt")):
@@ -158,6 +169,7 @@ def uninstall() -> int:
 def main(argv: list | None = None) -> int:
     ap = argparse.ArgumentParser(description="Timesheet setup")
     ap.add_argument("--standup", help="name of the daily standup entry")
+    ap.add_argument("--standup-days", help="weekdays with the standup, e.g. Tue,Thu; empty = every workday")
     ap.add_argument("--no-schedule", action="store_true", help="do not install the daily schedule")
     ap.add_argument("--with-mcp", action="store_true", help="register the MCP server in Claude Code")
     ap.add_argument("--uninstall", action="store_true", help="remove the schedule and the launcher")

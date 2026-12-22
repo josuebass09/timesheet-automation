@@ -32,6 +32,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import date
+
+import ts_config
 
 PUBLISH, LATER, SKIP = "publish", "later", "skip"
 
@@ -310,31 +313,36 @@ def hours_text(minutes) -> str:
     return f"{int(minutes) / 60:g}"
 
 
-def default_fields(cfg: dict) -> dict:
-    """What the dialog shows first: config.env's Meetings note and both lengths, in hours."""
-    return {"meeting_note": cfg["STANDUP_NOTE"], "meeting_hours": hours_text(cfg["STANDUP_MINUTES"]),
-            "general_hours": hours_text(cfg["GENERAL_MINUTES"])}
+def default_fields(cfg: dict, day: date) -> dict:
+    """What the dialog shows first: config.env's Meetings note and the day's lengths, in hours."""
+    meeting, general = ts_config.day_minutes(cfg, day)
+    return {"meeting_note": cfg["STANDUP_NOTE"], "meeting_hours": hours_text(meeting),
+            "general_hours": hours_text(general)}
 
 
-def parse_hours(text: str, what: str) -> int:
-    """'1', '1.5', '1,5' or '1.5 h' -> minutes. ValueError says what to fix."""
+def parse_hours(text: str, what: str, allow_zero: bool = False) -> int:
+    """'1', '1.5', '1,5' or '1.5 h' -> minutes. ValueError says what to fix.
+
+    allow_zero: 0 is valid too and means no entry.
+    """
     raw = str(text).strip().lower().removesuffix("h").strip().replace(",", ".")
     try:
         hours = float(raw)
     except ValueError:
         hours = math.nan
-    minutes = round(hours * 60) if math.isfinite(hours) else 0
-    if not 0 < minutes <= MAX_DAY_MINUTES:
-        raise ValueError(f"{what} hours must be a number of hours between 0 and 24, such as 1 or 1.5.")
+    minutes = round(hours * 60) if math.isfinite(hours) else -1
+    if not (0 if allow_zero else 1) <= minutes <= MAX_DAY_MINUTES:
+        zero = f", or 0 for no {what} entry" if allow_zero else ""
+        raise ValueError(f"{what} hours must be a number of hours between 0 and 24, such as 1 or 1.5{zero}.")
     return minutes
 
 
 def read_times(fields: dict) -> dict:
     """Dialog fields -> {"meeting_note", "meeting_minutes", "general_minutes"} for freshbooks.post_day."""
     meeting_note = normalize(str(fields["meeting_note"]))
-    if not meeting_note:
+    meeting = parse_hours(fields["meeting_hours"], "Meetings", allow_zero=True)
+    if meeting and not meeting_note:
         raise ValueError("The Meetings note can't be empty.")
-    meeting = parse_hours(fields["meeting_hours"], "Meetings")
     general = parse_hours(fields["general_hours"], "General")
     if meeting + general > MAX_DAY_MINUTES:
         raise ValueError("Meetings and General add up to more than 24 hours.")
@@ -345,6 +353,7 @@ def prompt_text(day: str, error: str = "") -> str:
     return ((f"{error}\n" if error else "")
             + f"FreshBooks · {day}\n"
             "Review the Meetings note, the hours (such as 1 or 1.5) and the General note, then Publish. "
+            "0 Meetings hours means no Meetings entry. "
             "Later keeps the note pending; Skip means no entries for this day.")
 
 
@@ -371,7 +380,7 @@ def ask(day: str, note: str, cfg: dict) -> tuple:
     """Return (action, note, times) where action is publish / later / skip.
 
     times is what read_times() returns, from the user's Meetings note and hours, on publish
-    from a dialog; otherwise None, which means config.env's values.
+    from a dialog; otherwise None, which means config.env's values for that day.
     """
     forced = os.environ.get("TIMESHEET_CONFIRM", "").lower()
     if forced in (PUBLISH, LATER, SKIP):
@@ -380,7 +389,7 @@ def ask(day: str, note: str, cfg: dict) -> tuple:
     if dialog is None:
         return LATER, note, None
     secs = int(cfg.get("CONFIRM_TIMEOUT") or 1800)
-    fields, error = default_fields(cfg), ""
+    fields, error = default_fields(cfg, date.fromisoformat(day)), ""
     while True:
         action, note, fields = dialog(day, note, fields, secs, error)
         if action != PUBLISH:
@@ -519,7 +528,8 @@ def _ask_zenity(day: str, note: str, fields: dict, secs: int, error: str = "") -
         if not edited:
             return LATER, note, fields  # Later, closed, or timed out (zenity's timeout output is unreliable)
     text = ((f"{error}\n\n" if error else "") + f"Publish the timesheet for {day}?\n"
-            "Hours such as 1 or 1.5. Leave a field empty to keep the value in brackets.")
+            "Hours such as 1 or 1.5; 0 Meetings hours means no Meetings entry. "
+            "Leave a field empty to keep the value in brackets.")
     form = _zenity(["--forms", f"--title={title}", f"--text={html.escape(text, quote=False)}",
                     *(f"--add-entry={label} [{' / '.join(fields[key].splitlines())}]" for key, label in FIELDS),
                     f"--separator={SEP}", "--width=520", "--ok-label=Publish", "--cancel-label=Save for later"], secs)
