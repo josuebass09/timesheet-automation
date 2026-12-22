@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import confirm  # noqa: E402
 import freshbooks as fb  # noqa: E402
 import scheduler  # noqa: E402
+import timesheet  # noqa: E402
 import ts_config  # noqa: E402
 
 NATIVE = os.environ.get("TIMESHEET_NATIVE_TESTS") == "1"
@@ -44,6 +45,11 @@ class WindowsNativeTest(unittest.TestCase):
 
     def test_dialog_timeout_keeps_the_note(self):
         self.assertEqual(confirm._ask_windows("2026-12-02", NOTE, FIELDS, 3), ("later", NOTE, FIELDS))
+
+    def test_claude_gets_no_console_window(self):
+        code = "import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())"
+        res = timesheet._run_claude([sys.executable, "-c", code], "", "python")
+        self.assertEqual((res.returncode, res.stdout.strip()), (0, "0"), res.stderr)
 
     def test_task_scheduler_install_and_remove(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(scheduler, "NAME", CI_NAME):
