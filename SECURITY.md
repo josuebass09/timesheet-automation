@@ -37,4 +37,4 @@ The note instructions tell Claude never to include secrets, tokens, credentials,
 
 ## The repository itself
 
-The AI review that runs on pull requests signs in to Anthropic with Workload Identity Federation, so no API key is stored in the repository or its secrets. Every change under `.github/` needs the owner's review ([CODEOWNERS](.github/CODEOWNERS)). See [docs/ai-review.md](docs/ai-review.md).
+Pull requests are reviewed by the CodeRabbit GitHub App, which gets no secrets from the repository. The optional two-model review signs in to Anthropic with Workload Identity Federation, so no API key is stored in the repository or its secrets. Every change under `.github/` needs the owner's review ([CODEOWNERS](.github/CODEOWNERS)). See [docs/ai-review.md](docs/ai-review.md).

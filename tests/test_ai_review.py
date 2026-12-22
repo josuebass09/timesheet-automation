@@ -595,6 +595,13 @@ class WorkflowTest(unittest.TestCase):
         owners = (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
         self.assertIn("/.github/ @josuebass09", owners)
 
+    def test_coderabbit_reviews_pull_requests(self):
+        config = (ROOT / ".coderabbit.yaml").read_text(encoding="utf-8")
+        auto_review = config[config.index("  auto_review:"):config.index("  path_instructions:")]
+        self.assertIn("enabled: true", auto_review)
+        self.assertIn("drafts: false", auto_review)  # same as the two-model review: drafts wait
+        self.assertIn("Standard library only", config)  # the rule from CONTRIBUTING.md it checks Python against
+
     def test_review_runs_after_the_regression_tests(self):
         workflows = ROOT / ".github" / "workflows"
         self.assertFalse((workflows / "ai-review.yml").exists())  # the review lives in the tests workflow
@@ -612,6 +619,7 @@ class WorkflowTest(unittest.TestCase):
         gate = review[review.index("    if: >-"):review.index("    runs-on:")]
         self.assertNotIn("repository_owner", gate)  # a skipped required check would count as passing
         self.assertNotIn("head.repo", gate)
+        self.assertIn("vars.TWO_MODEL_REVIEW == 'on'", gate)  # off by default: CodeRabbit reviews instead
         check = review[review.index("Check that this run can be reviewed"):review.index("uses: actions/checkout")]
         self.assertIn("github.actor == github.repository_owner", check)  # the federation rule accepts only the owner
         self.assertIn("github.event.pull_request.head.repo.full_name != github.repository", check)

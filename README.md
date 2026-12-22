@@ -275,7 +275,9 @@ On every push, GitHub Actions runs the tests on macOS, Linux and Windows with Py
 
 ### AI review on pull requests
 
-Each pull request gets a review from two different models, after the regression tests. Claude Sonnet reviews the change, Claude Opus checks that review against the code and the test results, and only the findings that pass its check are posted. The `Two-model review` check passes only when Claude Opus approves, the tests passed and no verified finding is critical. It signs in to Anthropic with Workload Identity Federation, so no API key is stored in the repository. The details are in [docs/ai-review.md](docs/ai-review.md).
+[CodeRabbit](https://coderabbit.ai) reviews every pull request, including pull requests from forks. It's free for public repositories, and its comments are advice: the tests decide whether a pull request can be merged. Its settings are in [`.coderabbit.yaml`](.coderabbit.yaml).
+
+The repository also has a review by two Claude models (Sonnet reviews, Opus checks that review and the test results). It's off by default because it needs Anthropic API credits. The details, and how to turn it on, are in [docs/ai-review.md](docs/ai-review.md).
 
 ## Contributing
 

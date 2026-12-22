@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews every pull request, from this repository or from a fork. It's free for public
+# repositories. Its findings are advice: they don't block a merge. The required checks are the tests.
+# See docs/ai-review.md.
+language: en-US
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  sequence_diagrams: false
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "{mcp,scripts}/**/*.py"
+      instructions: >-
+        Standard library only: the plugin runs with whatever Python the user has and can't install
+        packages. It must work on Python 3.9 and later, and on macOS, Linux and Windows; check every
+        system-specific code path (paths, the schedule, the confirmation window, token storage).
+        Nothing may be posted to FreshBooks without the user's confirmation. Never log or print
+        tokens, notes or client data.
+    - path: "worker/**"
+      instructions: >-
+        Cloudflare Worker that relays the FreshBooks sign-in. Check that it never logs or stores
+        tokens, and that it rejects requests it doesn't expect.
+    - path: "**/*.md"
+      instructions: >-
+        The docs are for anyone who uses FreshBooks, not only developers: short sentences, plain
+        English, no jargon. No real client names, ticket keys, tokens or notes; examples like
+        PROJ-1423 are fine. User-facing changes need a line in CHANGELOG.md under Unreleased.
+    - path: ".github/**"
+      instructions: >-
+        Changes here need the owner's review (CODEOWNERS). Flag anything that hands secrets or a
+        write token to code from forks, such as pull_request_target.
+
+chat:
+  auto_reply: true

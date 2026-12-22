@@ -52,4 +52,4 @@ Tests that touch the real system (Keychain, DPAPI, launchd, Task Scheduler, syst
 2. Write commit messages in the imperative and say why, for example *Fetch time entries without the identity_id filter*.
 3. Make sure the tests pass, and fill in the pull request template.
 
-Every pull request runs the tests on macOS, Linux and Windows. Pull requests from the owner also get a review from two Claude models ([docs/ai-review.md](docs/ai-review.md)). For pull requests from forks, that check fails on purpose, since it can't run there; the maintainer reviews them by hand.
+Every pull request runs the tests on macOS, Linux and Windows, and gets a review from CodeRabbit, also when it comes from a fork ([docs/ai-review.md](docs/ai-review.md)). Its comments are advice; answer them or fix them, and comment `@coderabbitai review` to get a new review. The maintainer also reviews every pull request by hand.
