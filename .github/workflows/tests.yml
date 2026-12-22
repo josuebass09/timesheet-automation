@@ -78,6 +78,11 @@ jobs:
       - name: Validate plugin
         run: claude plugin validate --strict .
 
+  # Off by default: CodeRabbit (.coderabbit.yaml) reviews every pull request for free, forks
+  # included. To turn this job back on, set the repository variable TWO_MODEL_REVIEW to "on"
+  # (Settings → Secrets and variables → Actions → Variables). It needs Anthropic API credits.
+  # While it's off the job is skipped, and a skipped required check counts as passing.
+  #
   # Two-model review (.github/scripts/ai_review.py) that runs after the regression tests above.
   # A first model reviews the change. A second, different model checks that review against the
   # code (confirms, corrects or rejects each finding and adds what was missed), confirms the
@@ -93,11 +98,12 @@ jobs:
     # Branch protection on main requires a check with this exact name: rename it there first.
     name: Two-model review
     needs: [test, validate]
-    # Run after the tests even when they fail (the review reports which ones), for every pull request
-    # that is ready for review. Do not skip runs this job cannot review: a skipped required check
-    # counts as passing. The first step fails them instead.
+    # When it's on, run after the tests even when they fail (the review reports which ones), for every
+    # pull request that is ready for review. Do not skip runs this job cannot review: a skipped required
+    # check counts as passing. The first step fails them instead.
     if: >-
       !cancelled() &&
+      vars.TWO_MODEL_REVIEW == 'on' &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
