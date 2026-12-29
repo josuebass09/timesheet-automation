@@ -644,6 +644,7 @@ def cmd_undo(cfg: dict, client: Client, args) -> int:
 
 
 def main(argv: list | None = None) -> int:
+    ts_config.utf8_output()
     ap = argparse.ArgumentParser(description="FreshBooks time entries")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("login")

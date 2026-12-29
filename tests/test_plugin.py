@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,17 +54,22 @@ class ManifestTest(unittest.TestCase):
                 self.assertTrue((ROOT / script).exists(), f"{name}: {script} missing")
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "writes systemd units; other platforms touch real paths")
+LINUX = sys.platform.startswith("linux")
+
+
+@unittest.skipIf(sys.platform == "darwin", "writes the real launchd agent's file")
 class SetupScriptTest(unittest.TestCase):
     def run_setup(self, *args, env):
         return subprocess.run([sys.executable, str(ROOT / "scripts" / "setup.py"), *args], env=env,
-                              capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", timeout=60,
+                              stdin=subprocess.DEVNULL)
 
     def test_setup_and_uninstall(self):
         with tempfile.TemporaryDirectory() as tmp:
             conf, xdg = Path(tmp) / "conf", Path(tmp) / "xdg"
             env = dict(os.environ, TIMESHEET_HOME=str(conf), XDG_CONFIG_HOME=str(xdg),
-                       TIMESHEET_SCHEDULER_DRY_RUN="1")
+                       TIMESHEET_SCHEDULER_DRY_RUN="1",
+                       PYTHONIOENCODING="cp1252")  # what Windows uses when Claude runs the setup
             env.pop("STANDUP_NOTE", None)
             res = self.run_setup("--standup", "Acme Standup", env=env)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
@@ -72,10 +78,13 @@ class SetupScriptTest(unittest.TestCase):
             for name in ("style.md", "holidays.txt", "run.py", "app-root.txt"):
                 self.assertTrue((conf / name).exists(), name)
             self.assertEqual(Path((conf / "app-root.txt").read_text(encoding="utf-8").strip()), ROOT.resolve())
+            self.assertIn("✓ daily schedule, Monday–Friday 17:30", res.stdout)
             unit = xdg / "systemd" / "user"
-            service = (unit / "timesheet-automation.service").read_text(encoding="utf-8")
-            self.assertIn(str(conf / "run.py"), service)
-            self.assertIn("OnCalendar=Mon..Fri *-*-* 17:30:00", (unit / "timesheet-automation.timer").read_text())
+            if LINUX:
+                service = (unit / "timesheet-automation.service").read_text(encoding="utf-8")
+                self.assertIn(str(conf / "run.py"), service)
+                self.assertIn("OnCalendar=Mon..Fri *-*-* 17:30:00",
+                              (unit / "timesheet-automation.timer").read_text())
 
             (conf / "config.env").write_text(config + "FB_BUSINESS_ID=42\n", encoding="utf-8")
             self.assertEqual(self.run_setup(env=env).returncode, 0)
@@ -87,11 +96,11 @@ class SetupScriptTest(unittest.TestCase):
             res = self.run_setup(env=bare)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             for hint in ("no graphical session", "notify-send not found"):
-                self.assertIn(hint, res.stdout)
+                (self.assertIn if LINUX else self.assertNotIn)(hint, res.stdout)
             # GTK for Python counts even without a desktop; without it and zenity, setup says so.
             sys.path.insert(0, str(ROOT / "mcp"))
             import confirm
-            if sys.platform.startswith("linux") and not confirm.gtk_python(need_display=False):
+            if LINUX and not confirm.gtk_python(need_display=False):
                 self.assertIn("no dialog found", res.stdout)
             else:
                 self.assertNotIn("no dialog found", res.stdout)
@@ -101,6 +110,17 @@ class SetupScriptTest(unittest.TestCase):
             self.assertFalse((unit / "timesheet-automation.timer").exists())
             self.assertFalse((conf / "run.py").exists())
             self.assertTrue((conf / "config.env").exists())
+
+
+class SetupWarningsTest(unittest.TestCase):
+    def test_microsoft_store_python(self):
+        with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            import setup
+        store = r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_3.12.2800.0_x64__qbz5n2kfra8p0"
+        for windows, prefix, count in ((True, store, 1), (True, r"C:\Python312", 0), (False, store, 0)):
+            with mock.patch.object(setup.ts_config, "IS_WINDOWS", windows), \
+                    mock.patch.object(setup.sys, "base_prefix", prefix):
+                self.assertEqual(len(setup.windows_warnings()), count, (windows, prefix))
 
 
 if __name__ == "__main__":

@@ -4,6 +4,17 @@ All notable changes to Timesheet for FreshBooks are listed here. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: the setup stopped with `UnicodeEncodeError` when Claude ran it, before it created the launcher and the daily run. The setup and the commands now always print in UTF-8.
+- Windows: the daily run no longer opens an empty console window while Claude writes the note.
+- Windows: when another process is renewing the FreshBooks sign-in, the plugin waits for it, as on macOS and Linux, instead of failing after about 10 seconds.
+- A system error in the daily run, such as a file that can't be opened, now reaches the log and the notification.
+
+### Changed
+
+- Windows: the setup explains what to do when the plugin doesn't start because the Python command is `python3`, gives the command for PowerShell, and warns about the Microsoft Store Python.
+
 ## [1.5.1] - 2026-12-17
 
 ### Fixed

@@ -1,4 +1,5 @@
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -132,6 +133,22 @@ class FlowTest(FlowBase):
         self.flow().run(datetime(2026, 12, 2, 8, 15))  # machine was off yesterday at 17:30
         self.assertEqual([d for d, _ in self.asked], ["2026-12-01"])
         self.assertIsNone(timesheet.load_pending(WED))
+
+
+class RunTest(FlowBase):
+    def test_claude_opens_no_console_window(self):
+        with mock.patch.object(timesheet.subprocess, "run") as run:
+            timesheet._run_claude(["claude", "-p"], "prompt", "claude")
+        self.assertEqual(run.call_args[1]["creationflags"], getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def test_a_system_error_reaches_the_log_and_the_notification(self):
+        with mock.patch.object(ts_config, "load_config", return_value=self.cfg), \
+                mock.patch.object(timesheet, "acquire_lock"), \
+                mock.patch.object(timesheet, "Flow", side_effect=PermissionError(13, "Permission denied")), \
+                mock.patch.object(timesheet.confirm, "notify") as notify:
+            self.assertEqual(timesheet.main(["run"]), 1)
+        self.assertIn("ERROR: [Errno 13] Permission denied", Path(self.cfg["TIMESHEET_LOG"]).read_text())
+        self.assertIn("Timesheet failed", notify.call_args[0][0])
 
 
 class EditsTest(FlowBase):

@@ -154,7 +154,9 @@ def generate_note(cfg: dict, day: date) -> dict:
 def _run_claude(cmd: list, prompt: str, claude: str) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(cmd, cwd=str(Path.home()), input=prompt, env=dict(os.environ, TIMESHEET_HEADLESS="1"),
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                              # The Windows schedule has no console, so without this claude would open one.
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except FileNotFoundError:
         raise FlowError(f"claude CLI not found ({claude}); set CLAUDE_BIN in config.env")
     except subprocess.TimeoutExpired:
@@ -268,6 +270,7 @@ def acquire_lock():
 
 
 def main(argv: list | None = None) -> int:
+    ts_config.utf8_output()
     ap = argparse.ArgumentParser(description="Daily FreshBooks timesheet")
     sub = ap.add_subparsers(dest="cmd")
     for name in ("run", "confirm", "draft", "undo"):
@@ -320,7 +323,7 @@ def main(argv: list | None = None) -> int:
             first = args.date_from or today - timedelta(days=today.weekday())
             print(fb.format_hours(fb.hours_report(cfg, flow.client, first, args.date_to or today)))
         return 0
-    except (FlowError, fb.FreshBooksError, RuntimeError) as err:
+    except (FlowError, fb.FreshBooksError, RuntimeError, OSError) as err:
         log(cfg, f"ERROR: {err}")
         confirm.notify(f"Timesheet failed: {str(err)[:150]}")
         return 1

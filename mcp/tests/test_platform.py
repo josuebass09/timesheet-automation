@@ -1,4 +1,5 @@
 """Cross-platform pieces: file locks, confirmation dialogs, launcher, scheduler builders."""
+import errno
 import io
 import json
 import os
@@ -39,6 +40,44 @@ class LockTest(unittest.TestCase):
             fh = ts_config.try_lock(path)
             self.assertIsNotNone(fh)
             fh.close()
+
+
+    def test_windows_lock_keeps_waiting_after_lk_lock_gives_up(self):
+        busy = OSError(errno.EDEADLK, "Resource deadlock avoided")
+        fake = mock.Mock(LK_LOCK=1, LK_NBLCK=2)
+        with mock.patch.object(ts_config, "IS_WINDOWS", True), mock.patch.dict(sys.modules, {"msvcrt": fake}), \
+                tempfile.TemporaryFile("a+") as fh:
+            fake.locking.side_effect = [busy, busy, None]
+            self.assertTrue(ts_config._lock(fh, blocking=True))
+            self.assertEqual(fake.locking.call_count, 3)
+            fake.locking.side_effect = [busy]
+            self.assertFalse(ts_config._lock(fh, blocking=False))
+            fake.locking.side_effect = [OSError(errno.EBADF, "Bad file descriptor")]
+            with self.assertRaises(OSError):
+                ts_config._lock(fh, blocking=True)
+
+
+class Utf8OutputTest(unittest.TestCase):
+    def test_commands_print_characters_outside_the_code_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "projects" / "-work"
+            project.mkdir(parents=True)
+            (project / "s.jsonl").write_text(json.dumps({
+                "type": "user", "sessionId": "s", "timestamp": "2026-12-02T12:00:00Z", "cwd": "/work",
+                "message": {"content": "rename a → b ✓"}}) + "\n", encoding="utf-8")
+            # What Windows uses when the output isn't a console; set here so every system tests it.
+            env = dict(os.environ, PYTHONIOENCODING="cp1252", TIMESHEET_HOME=tmp,
+                       TIMESHEET_CONFIG=str(Path(tmp) / "none.env"))
+            for args in (["freshbooks.py", "post", "--dry-run", "--date", "2026-12-02", "--note", "rename a → b ✓"],
+                         ["digest.py", "--date", "2026-12-02", "--projects-dir", str(project.parent)]):
+                res = subprocess.run([sys.executable, str(ts_config.MCP_DIR / args[0]), *args[1:]], env=env,
+                                     capture_output=True, text=True, encoding="utf-8", timeout=60)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertIn("rename a → b ✓", res.stdout)
+
+    def test_streams_that_cannot_change_are_left_alone(self):
+        with mock.patch("sys.stdout", None), mock.patch("sys.stderr", io.StringIO()):  # pythonw.exe has none
+            ts_config.utf8_output()
 
 
 FIELDS = {"meeting_note": "Acme Standup", "meeting_hours": "0.5", "general_hours": "7.5"}

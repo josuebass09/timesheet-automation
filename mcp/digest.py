@@ -324,6 +324,7 @@ def build_digest(target: date, projects_dir: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    ts_config.utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", default=date.today().isoformat(), help="YYYY-MM-DD (local), default today")
     ap.add_argument("--projects-dir", default=str(projects_dir(ts_config.load_config())))

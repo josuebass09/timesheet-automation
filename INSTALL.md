@@ -83,7 +83,7 @@ In Claude Code:
 /plugin install freshbooks-timesheet --marketplace josuebass09/timesheet-automation
 ```
 
-When it asks for **Python command**, keep `python3` on macOS and Linux, or type `py` on Windows.
+When it asks for **Python command**, keep `python3` on macOS and Linux. On Windows, type `py`: there, `python3` is usually only a shortcut to the Microsoft Store, and the plugin would not start.
 
 If your Claude Code is older than 2.1.275, install in two steps:
 
@@ -185,7 +185,7 @@ Your config, your drafts and your FreshBooks sign-in are not touched: they live 
 
 **The `/freshbooks-timesheet:*` commands don't show up.** Restart Claude Code. If they still don't show up, install in two steps (see [step 3](#3-install-the-plugin)).
 
-**The plugin doesn't start, or says it can't find Python.** The **Python command** option doesn't match your system. Change it in `/config` (Timesheet for FreshBooks → Python command): `python3` on macOS and Linux, `py` or `python` on Windows. Then restart Claude Code.
+**The plugin doesn't start, its tools are missing, or it says it can't find Python.** The **Python command** option doesn't match your system. Change it in `/config` (Timesheet for FreshBooks → Python command): `python3` on macOS and Linux, `py` or `python` on Windows. Then restart Claude Code.
 
 **The browser doesn't open for sign-in.** Open the link Claude shows. To switch FreshBooks accounts, use `/freshbooks-timesheet:login`.
 
